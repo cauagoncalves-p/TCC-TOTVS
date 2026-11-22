@@ -1,29 +1,55 @@
 // backend/src/repositories/metricsRepository.js
 const { poolPromise } = require('../config/db');
+const { assertScope } = require('../services/scopeService');
 
 /**
- * Obtém a data do último mês com métricas registradas no banco
+ * Obtém a data do último mês com métricas registradas no banco para o escopo
+ * @param {Object} scope
  * @returns {Promise<string|null>} Data no formato YYYY-MM-DD
  */
-async function getLatestMonth() {
+async function getLatestMonth(scope) {
+  assertScope(scope);
+  if (scope.isEmpty) return null;
+
   const pool = await poolPromise;
+  let where = '';
+  if (!scope.all) {
+    if (scope.departmentIds.length === 0) return null;
+    const idList = scope.departmentIds.map(id => parseInt(id, 10)).join(',');
+    where = `WHERE DepartmentId IN (${idList})`;
+  }
+
   const result = await pool.request().query(`
     SELECT CONVERT(VARCHAR(10), MAX(MonthRef), 120) AS LatestMonth
     FROM dbo.DepartmentMonthlyMetrics
+    ${where}
   `);
   return result.recordset[0]?.LatestMonth || null;
 }
 
 /**
- * Retorna série temporal de métricas com filtros opcionais
- * @param {Object} filters { from, to, departmentId }
+ * Retorna série temporal de métricas com filtros opcionais e escopo obrigatório
+ * @param {Object} filters { from, to, departmentId, scope }
  */
-async function getTimeseries({ from, to, departmentId }) {
+async function getTimeseries({ from, to, departmentId, scope }) {
+  assertScope(scope);
+  if (scope.isEmpty) return [];
+
   const pool = await poolPromise;
   const request = pool.request();
   const whereClauses = [];
 
-  if (departmentId) {
+  if (!scope.all) {
+    if (scope.departmentIds.length === 0) return [];
+    if (departmentId) {
+      if (!scope.departmentIds.includes(Number(departmentId))) return [];
+      request.input('deptId', departmentId);
+      whereClauses.push('m.DepartmentId = @deptId');
+    } else {
+      const idList = scope.departmentIds.map(id => parseInt(id, 10)).join(',');
+      whereClauses.push(`m.DepartmentId IN (${idList})`);
+    }
+  } else if (departmentId) {
     request.input('deptId', departmentId);
     whereClauses.push('m.DepartmentId = @deptId');
   }
@@ -66,45 +92,83 @@ async function getTimeseries({ from, to, departmentId }) {
 }
 
 /**
- * Retorna o comparativo de todos os departamentos em um mês específico
+ * Retorna o comparativo dos departamentos no escopo em um mês específico
  * @param {string} monthRef - 'YYYY-MM-01'
+ * @param {Object} scope
  */
-async function getByDepartmentForMonth(monthRef) {
+async function getByDepartmentForMonth(monthRef, scope) {
+  assertScope(scope);
+  if (scope.isEmpty) return [];
+
   const pool = await poolPromise;
-  const result = await pool.request()
-    .input('monthRef', monthRef)
-    .query(`
-      SELECT
-        m.DepartmentId,
-        d.Name AS DepartmentName,
-        CONVERT(VARCHAR(10), m.MonthRef, 120) AS MonthRef,
-        m.Headcount,
-        m.WorkDays,
-        CAST(m.AbsenceDays AS FLOAT) AS AbsenceDays,
-        CAST(m.OvertimeHours AS FLOAT) AS OvertimeHours,
-        m.Hires,
-        m.Terminations,
-        CAST(m.AbsenceRate AS FLOAT) AS AbsenceRate,
-        CAST(m.OvertimePerEmployee AS FLOAT) AS OvertimePerEmployee,
-        CAST(m.TurnoverRate AS FLOAT) AS TurnoverRate
-      FROM dbo.DepartmentMonthlyMetrics m
-      JOIN dbo.Departments d ON d.Id = m.DepartmentId
-      WHERE m.MonthRef = @monthRef
-      ORDER BY d.Name ASC
-    `);
+  const request = pool.request();
+  request.input('monthRef', monthRef);
+  let scopeFilter = '';
+
+  if (!scope.all) {
+    if (scope.departmentIds.length === 0) return [];
+    const idList = scope.departmentIds.map(id => parseInt(id, 10)).join(',');
+    scopeFilter = `AND m.DepartmentId IN (${idList})`;
+  }
+
+  const result = await request.query(`
+    SELECT
+      m.DepartmentId,
+      d.Name AS DepartmentName,
+      CONVERT(VARCHAR(10), m.MonthRef, 120) AS MonthRef,
+      m.Headcount,
+      m.WorkDays,
+      CAST(m.AbsenceDays AS FLOAT) AS AbsenceDays,
+      CAST(m.OvertimeHours AS FLOAT) AS OvertimeHours,
+      m.Hires,
+      m.Terminations,
+      CAST(m.AbsenceRate AS FLOAT) AS AbsenceRate,
+      CAST(m.OvertimePerEmployee AS FLOAT) AS OvertimePerEmployee,
+      CAST(m.TurnoverRate AS FLOAT) AS TurnoverRate
+    FROM dbo.DepartmentMonthlyMetrics m
+    JOIN dbo.Departments d ON d.Id = m.DepartmentId
+    WHERE m.MonthRef = @monthRef
+    ${scopeFilter}
+    ORDER BY d.Name ASC
+  `);
   return result.recordset;
 }
 
 /**
- * Retorna as médias ponderadas e agregadas para o período especificado
- * @param {Object} filters { from, to, departmentId }
+ * Retorna as médias ponderadas e agregadas calculadas ESTRITAMENTE para o escopo
+ * @param {Object} filters { from, to, departmentId, scope }
  */
-async function getPeriodAggregates({ from, to, departmentId }) {
+async function getPeriodAggregates({ from, to, departmentId, scope }) {
+  assertScope(scope);
+  const emptyAgg = {
+    monthsCount: 0,
+    avgHeadcount: 0,
+    totalAbsenceDays: 0,
+    totalOvertimeHours: 0,
+    totalHires: 0,
+    totalTerminations: 0,
+    absenceRate: 0,
+    overtimePerEmployee: 0,
+    turnoverRate: 0
+  };
+
+  if (scope.isEmpty) return emptyAgg;
+
   const pool = await poolPromise;
   const request = pool.request();
   const whereClauses = [];
 
-  if (departmentId) {
+  if (!scope.all) {
+    if (scope.departmentIds.length === 0) return emptyAgg;
+    if (departmentId) {
+      if (!scope.departmentIds.includes(Number(departmentId))) return emptyAgg;
+      request.input('deptId', departmentId);
+      whereClauses.push('DepartmentId = @deptId');
+    } else {
+      const idList = scope.departmentIds.map(id => parseInt(id, 10)).join(',');
+      whereClauses.push(`DepartmentId IN (${idList})`);
+    }
+  } else if (departmentId) {
     request.input('deptId', departmentId);
     whereClauses.push('DepartmentId = @deptId');
   }
@@ -155,7 +219,7 @@ async function getPeriodAggregates({ from, to, departmentId }) {
 }
 
 /**
- * Retorna o histórico recente de todos os departamentos (para o motor de regras)
+ * Retorna o histórico recente de departamentos (usado internamente pelo motor de regras)
  * @param {number} monthsCount
  * @param {string} [upToMonth]
  */
@@ -170,7 +234,6 @@ async function getAllDepartmentsHistory(monthsCount = 6, upToMonth = null) {
     upToSql = 'AND MonthRef <= @upToMonth';
   }
 
-  // Busca os últimos `monthsCount` meses distintos
   const queryMonths = `
     SELECT DISTINCT TOP (@limit) MonthRef
     FROM dbo.DepartmentMonthlyMetrics
@@ -213,7 +276,7 @@ async function getAllDepartmentsHistory(monthsCount = 6, upToMonth = null) {
 }
 
 /**
- * Retorna as médias da empresa em um determinado mês
+ * Retorna as médias da empresa em um determinado mês (usado pelo motor de alertas da empresa)
  * @param {string} monthRef - 'YYYY-MM-01'
  */
 async function getCompanyAveragesForMonth(monthRef) {
@@ -237,6 +300,7 @@ async function getCompanyAveragesForMonth(monthRef) {
 }
 
 module.exports = {
+  assertScope,
   getLatestMonth,
   getTimeseries,
   getByDepartmentForMonth,

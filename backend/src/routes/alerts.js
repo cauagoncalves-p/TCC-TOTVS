@@ -5,17 +5,19 @@ const authMiddleware = require('../middlewares/authMiddleware');
 const requireRole = require('../middlewares/roleMiddleware');
 const alertController = require('../controllers/alertController');
 
-// Todas as rotas de alertas exigem autenticação e perfil 'gestor' ou 'rh'
+// Todas as rotas de alertas exigem autenticação
 router.use(authMiddleware);
-router.use(requireRole(['gestor', 'rh']));
 
-// POST /api/alerts/generate - Recalcula os alertas pelas regras
-router.post('/generate', alertController.generate);
+// POST /api/alerts/generate - Apenas RH (gestor recebe 403)
+router.post('/generate', requireRole('rh'), alertController.generate);
 
-// GET /api/alerts?status=&risk=&departmentId= - Lista alertas
-router.get('/', alertController.list);
+// GET /api/alerts?status=&risk=&departmentId= - Lista alertas do escopo
+router.get('/', requireRole(['gestor', 'rh']), alertController.list);
 
-// PATCH /api/alerts/:id - Muda status ('lido', 'resolvido')
-router.patch('/:id', alertController.updateStatus);
+// GET /api/alerts/:id - Detalhes do alerta do escopo (404 se fora do escopo)
+router.get('/:id', requireRole(['gestor', 'rh']), alertController.getById);
+
+// PATCH /api/alerts/:id - Muda status (apenas RH, gestor é somente leitura -> 403)
+router.patch('/:id', requireRole('rh'), alertController.updateStatus);
 
 module.exports = router;

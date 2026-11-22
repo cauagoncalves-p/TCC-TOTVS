@@ -197,7 +197,7 @@ function evaluateTripleRisk(history) {
  * @returns {Promise<{evaluated: number, generated: number, alerts: Array}>}
  */
 async function evaluateAll(referenceMonth = null) {
-  const latest = referenceMonth || await metricsRepository.getLatestMonth();
+  const latest = referenceMonth || await metricsRepository.getLatestMonth({ all: true, isEmpty: false });
   if (!latest) {
     return { evaluated: 0, generated: 0, alerts: [] };
   }

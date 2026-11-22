@@ -24,6 +24,7 @@ interface ComplianceIssuesTabProps {
   latestRun?: ComplianceRun | null;
   isLoading: boolean;
   isRh: boolean;
+  isGestor?: boolean;
   onExecuteRun: () => void;
   isExecutingRun: boolean;
   onUpdateStatus: (id: number, status: 'corrigida' | 'ignorada', resolutionNote?: string) => void;
@@ -35,6 +36,7 @@ export const ComplianceIssuesTab: React.FC<ComplianceIssuesTabProps> = ({
   latestRun,
   isLoading,
   isRh,
+  isGestor = false,
   onExecuteRun,
   isExecutingRun,
   onUpdateStatus,
@@ -190,18 +192,21 @@ export const ComplianceIssuesTab: React.FC<ComplianceIssuesTabProps> = ({
             <option value="baixa">Baixa</option>
           </select>
 
-          <select
-            value={deptFilter}
-            onChange={(e) => setDeptFilter(e.target.value)}
-            className="border border-slate-300 rounded-lg px-2.5 py-1 text-xs text-slate-700 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
-          >
-            <option value="">Todos os departamentos</option>
-            {departments.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
+          {/* Seletor de departamento: gestor com 1 dept não vê; gestor com 2+ não vê "Todos" */}
+          {(!isGestor || departments.length > 1) && (
+            <select
+              value={deptFilter}
+              onChange={(e) => setDeptFilter(e.target.value)}
+              className="border border-slate-300 rounded-lg px-2.5 py-1 text-xs text-slate-700 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+            >
+              {!isGestor && <option value="">Todos os departamentos</option>}
+              {departments.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          )}
         </div>
 
         {/* Busca por colaborador / regra */}

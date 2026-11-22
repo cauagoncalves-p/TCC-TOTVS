@@ -16,16 +16,47 @@ exports.generate = async (req, res) => {
 
 exports.list = async (req, res) => {
   try {
+    const scope = req.user.scope;
+    if (!scope.all && scope.isEmpty) {
+      return res.json({ alerts: [], scopeEmpty: true });
+    }
+
     const { status, risk, departmentId } = req.query;
+
+    if (!scope.all && departmentId) {
+      const numId = parseInt(departmentId, 10);
+      if (!scope.departmentIds.includes(numId)) {
+        return res.status(404).json({ error: 'Departamento não encontrado no seu escopo' });
+      }
+    }
+
     const alerts = await alertService.listAlerts({
       status,
       risk,
-      departmentId: departmentId ? parseInt(departmentId, 10) : undefined
+      departmentId: departmentId ? parseInt(departmentId, 10) : undefined,
+      scope
     });
-    return res.json({ alerts });
+    return res.json({ alerts, scopeEmpty: Boolean(scope.isEmpty) });
   } catch (err) {
     console.error('Erro ao listar alertas:', err);
     return res.status(500).json({ error: 'Erro interno ao listar alertas.' });
+  }
+};
+
+exports.getById = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const scope = req.user.scope;
+
+    const alert = await alertService.getAlertById(id, scope);
+    if (!alert) {
+      return res.status(404).json({ error: 'Alerta não encontrado' });
+    }
+
+    return res.json({ alert });
+  } catch (err) {
+    console.error('Erro ao buscar alerta:', err);
+    return res.status(500).json({ error: 'Erro interno ao buscar alerta.' });
   }
 };
 
@@ -34,7 +65,7 @@ exports.updateStatus = async (req, res) => {
   const { status } = req.body;
 
   try {
-    const updated = await alertService.updateAlertStatus(id, status, req.user.id);
+    const updated = await alertService.updateAlertStatus(id, status, req.user.id, req.user.scope);
     return res.json(updated);
   } catch (err) {
     const code = err.status || 500;

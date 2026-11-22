@@ -306,7 +306,7 @@ export const KnowledgePage: React.FC = () => {
 
       {/* Conteúdo Principal: Esqueleto / Erro / Vazio / Grade de Cartões */}
       {isLoading && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
           {Array.from({ length: 6 }).map((_, i) => (
             <div key={i} className="p-4 bg-app-card border border-app-border rounded-xl space-y-3">
               <div className="flex justify-between">
@@ -357,7 +357,7 @@ export const KnowledgePage: React.FC = () => {
       )}
 
       {!isLoading && !error && documents.length > 0 && (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
           {documents.map((doc) => (
             <DocumentCard
               key={doc.id}

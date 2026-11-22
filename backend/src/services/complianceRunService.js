@@ -231,7 +231,7 @@ async function executeRun({ scope, eventCode, userId }) {
     // -----------------------------------------------------------------
     // AUDITORIA PREVENTIVA DE PRÉ-ENVIO DE EVENTOS ESOCIAL (SIMULADA)
     // -----------------------------------------------------------------
-    const events = await esocialEventRepository.listEvents({ eventCode });
+    const events = await esocialEventRepository.listEvents({ eventCode, scope: { all: true, isEmpty: false } });
     recordsAnalyzed += events.length;
 
     for (const ev of events) {
@@ -366,7 +366,7 @@ async function updateIssueStatus(id, { status, resolutionNote, userId }) {
     throw error;
   }
 
-  const existing = await complianceIssueRepository.getById(id);
+  const existing = await complianceIssueRepository.getById(id, { all: true, isEmpty: false });
   if (!existing) {
     const error = new Error('Inconsistência não encontrada.');
     error.status = 404;
@@ -399,7 +399,7 @@ async function updateIssueStatus(id, { status, resolutionNote, userId }) {
  * Confirmação humana do envio simulado do evento eSocial
  */
 async function confirmEsocialEvent(id, userId) {
-  const event = await esocialEventRepository.getById(id);
+  const event = await esocialEventRepository.getById(id, { all: true, isEmpty: false });
   if (!event) {
     const error = new Error('Evento eSocial não encontrado.');
     error.status = 404;
@@ -438,8 +438,150 @@ async function confirmEsocialEvent(id, userId) {
   return confirmed;
 }
 
+/**
+ * Retorna dados agregados do dashboard de compliance calculados estritamente sobre o escopo
+ * @param {Object} params { department?: string, scope: Object }
+ */
+async function getDashboard({ department, scope }) {
+  const { assertScope } = require('./scopeService');
+  assertScope(scope);
+
+  const emptyDash = {
+    complianceRate: 0,
+    analyzedCount: 0,
+    openIssuesCount: 0,
+    resolvedIssuesCount: 0,
+    issuesByPriority: { alta: 0, media: 0, baixa: 0 },
+    issuesByRule: [],
+    history: [],
+    byDepartment: [],
+    scopeEmpty: Boolean(scope.isEmpty)
+  };
+
+  if (scope.isEmpty) return emptyDash;
+
+  const pool = await poolPromise;
+  const request = pool.request();
+  const whereClauses = [];
+
+  if (!scope.all) {
+    if (scope.departmentNames.length === 0) return emptyDash;
+    if (department) {
+      const matched = scope.departmentNames.find(
+        d => d.localeCompare(department, undefined, { sensitivity: 'accent' }) === 0
+      );
+      if (!matched) {
+        const err = new Error('Departamento fora do escopo');
+        err.status = 404;
+        throw err;
+      }
+      request.input('dept', matched);
+      whereClauses.push('e.Department = @dept');
+    } else {
+      const deptParams = scope.departmentNames.map((name, idx) => {
+        const param = `scopeDept${idx}`;
+        request.input(param, name);
+        return `@${param}`;
+      });
+      whereClauses.push(`e.Department IN (${deptParams.join(', ')})`);
+    }
+  } else if (department) {
+    request.input('dept', department);
+    whereClauses.push('e.Department = @dept');
+  }
+
+  const deptWhere = whereClauses.length > 0 ? `AND ${whereClauses.join(' AND ')}` : '';
+
+  // 1. Colaboradores ativos no escopo
+  const empRes = await pool.request().query(`
+    SELECT COUNT(DISTINCT e.Id) AS analyzedCount
+    FROM dbo.Employees e
+    WHERE e.Status = 'ativo' ${deptWhere}
+  `);
+  const analyzedCount = empRes.recordset[0]?.analyzedCount || 0;
+
+  // 2. Inconsistências abertas no escopo
+  const openRes = await pool.request().query(`
+    SELECT
+      COUNT(DISTINCT i.Id) AS openIssuesCount,
+      COUNT(DISTINCT i.EmployeeId) AS employeesWithIssues
+    FROM dbo.ComplianceIssues i
+    JOIN dbo.Employees e ON e.Id = i.EmployeeId
+    WHERE i.Status = 'aberta' ${deptWhere}
+  `);
+  const openIssuesCount = openRes.recordset[0]?.openIssuesCount || 0;
+  const employeesWithIssues = openRes.recordset[0]?.employeesWithIssues || 0;
+
+  // 3. Inconsistências resolvidas no escopo
+  const resolvedRes = await pool.request().query(`
+    SELECT COUNT(DISTINCT i.Id) AS resolvedIssuesCount
+    FROM dbo.ComplianceIssues i
+    JOIN dbo.Employees e ON e.Id = i.EmployeeId
+    WHERE i.Status IN ('corrigida', 'ignorada') ${deptWhere}
+  `);
+  const resolvedIssuesCount = resolvedRes.recordset[0]?.resolvedIssuesCount || 0;
+
+  // 4. Taxa de conformidade (%)
+  const complianceRate = analyzedCount > 0
+    ? Math.max(0, Math.round(((analyzedCount - employeesWithIssues) / analyzedCount) * 100))
+    : 100;
+
+  // 5. Inconsistências por prioridade
+  const prioRes = await pool.request().query(`
+    SELECT i.Priority, COUNT(*) AS count
+    FROM dbo.ComplianceIssues i
+    JOIN dbo.Employees e ON e.Id = i.EmployeeId
+    WHERE i.Status = 'aberta' ${deptWhere}
+    GROUP BY i.Priority
+  `);
+  const issuesByPriority = { alta: 0, media: 0, baixa: 0 };
+  for (const row of prioRes.recordset) {
+    if (issuesByPriority[row.Priority] !== undefined) {
+      issuesByPriority[row.Priority] = row.count;
+    }
+  }
+
+  // 6. Inconsistências por regra
+  const ruleRes = await pool.request().query(`
+    SELECT r.Code, r.Title, COUNT(*) AS count
+    FROM dbo.ComplianceIssues i
+    JOIN dbo.ComplianceRules r ON r.Id = i.RuleId
+    JOIN dbo.Employees e ON e.Id = i.EmployeeId
+    WHERE i.Status = 'aberta' ${deptWhere}
+    GROUP BY r.Code, r.Title
+    ORDER BY count DESC
+  `);
+  const issuesByRule = ruleRes.recordset;
+
+  // 7. Por departamento no escopo
+  const byDeptRes = await pool.request().query(`
+    SELECT
+      e.Department,
+      COUNT(DISTINCT e.Id) AS employeesCount,
+      COUNT(DISTINCT CASE WHEN i.Status = 'aberta' THEN i.Id END) AS openIssues,
+      COUNT(DISTINCT CASE WHEN i.Status IN ('corrigida', 'ignorada') THEN i.Id END) AS resolvedIssues
+    FROM dbo.Employees e
+    LEFT JOIN dbo.ComplianceIssues i ON i.EmployeeId = e.Id
+    WHERE e.Status = 'ativo' ${deptWhere}
+    GROUP BY e.Department
+    ORDER BY e.Department ASC
+  `);
+
+  return {
+    complianceRate,
+    analyzedCount,
+    openIssuesCount,
+    resolvedIssuesCount,
+    issuesByPriority,
+    issuesByRule,
+    byDepartment: byDeptRes.recordset,
+    scopeEmpty: Boolean(scope.isEmpty)
+  };
+}
+
 module.exports = {
   executeRun,
   updateIssueStatus,
-  confirmEsocialEvent
+  confirmEsocialEvent,
+  getDashboard
 };

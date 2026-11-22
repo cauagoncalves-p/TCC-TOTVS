@@ -1,15 +1,34 @@
 // backend/src/repositories/alertRepository.js
 const { poolPromise } = require('../config/db');
+const { assertScope } = require('../services/scopeService');
 const thresholds = require('../config/thresholds');
 
 /**
- * Lista alertas com filtros opcionais
- * @param {Object} filters { status, risk, departmentId }
+ * Lista alertas com filtros opcionais respeitando o escopo do usuário
+ * @param {Object} filters { status, risk, departmentId, scope }
  */
-async function list({ status, risk, departmentId }) {
+async function list({ status, risk, departmentId, scope }) {
+  assertScope(scope);
+  if (scope.isEmpty) return [];
+
   const pool = await poolPromise;
   const request = pool.request();
   const whereClauses = [];
+
+  if (!scope.all) {
+    if (scope.departmentIds.length === 0) return [];
+    if (departmentId) {
+      if (!scope.departmentIds.includes(Number(departmentId))) return [];
+      request.input('deptId', departmentId);
+      whereClauses.push('a.DepartmentId = @deptId');
+    } else {
+      const idList = scope.departmentIds.map(id => parseInt(id, 10)).join(',');
+      whereClauses.push(`a.DepartmentId IN (${idList})`);
+    }
+  } else if (departmentId) {
+    request.input('deptId', departmentId);
+    whereClauses.push('a.DepartmentId = @deptId');
+  }
 
   if (status) {
     request.input('status', status);
@@ -21,14 +40,8 @@ async function list({ status, risk, departmentId }) {
     whereClauses.push('a.RiskLevel = @risk');
   }
 
-  if (departmentId) {
-    request.input('deptId', departmentId);
-    whereClauses.push('a.DepartmentId = @deptId');
-  }
-
   const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
-  // Procura se a tabela users tem coluna name
   const query = `
     SELECT
       a.Id,
@@ -61,10 +74,14 @@ async function list({ status, risk, departmentId }) {
 }
 
 /**
- * Busca alerta por ID
+ * Busca alerta por ID respeitando o escopo do usuário (retorna undefined se fora do escopo)
  * @param {number} id
+ * @param {Object} scope
  */
-async function getById(id) {
+async function getById(id, scope) {
+  assertScope(scope);
+  if (scope.isEmpty) return undefined;
+
   const pool = await poolPromise;
   const result = await pool.request()
     .input('id', id)
@@ -91,6 +108,11 @@ async function getById(id) {
 
   const row = result.recordset[0];
   if (!row) return undefined;
+
+  if (!scope.all && !scope.departmentIds.includes(Number(row.DepartmentId))) {
+    return undefined; // Fora do escopo -> 404
+  }
+
   return {
     ...row,
     indicators: JSON.parse(row.IndicatorsJson || '{}')
@@ -184,14 +206,28 @@ async function updateStatus(id, { status, updatedBy }) {
 }
 
 /**
- * Conta alertas ativos ('novo' ou 'lido')
- * @param {Object} filters { departmentId }
+ * Conta alertas ativos ('novo' ou 'lido') respeitando o escopo do usuário
+ * @param {Object} filters { departmentId, scope }
  */
-async function countActive({ departmentId } = {}) {
+async function countActive({ departmentId, scope } = {}) {
+  assertScope(scope);
+  if (scope.isEmpty) return 0;
+
   const pool = await poolPromise;
   const request = pool.request();
   let where = "WHERE Status IN ('novo', 'lido')";
-  if (departmentId) {
+
+  if (!scope.all) {
+    if (scope.departmentIds.length === 0) return 0;
+    if (departmentId) {
+      if (!scope.departmentIds.includes(Number(departmentId))) return 0;
+      request.input('deptId', departmentId);
+      where += " AND DepartmentId = @deptId";
+    } else {
+      const idList = scope.departmentIds.map(id => parseInt(id, 10)).join(',');
+      where += ` AND DepartmentId IN (${idList})`;
+    }
+  } else if (departmentId) {
     request.input('deptId', departmentId);
     where += " AND DepartmentId = @deptId";
   }
@@ -205,11 +241,22 @@ async function countActive({ departmentId } = {}) {
 }
 
 /**
- * Retorna os departamentos ordenados por concentração de risco (Hotspots)
- * Ponderação de alertas ativos: alto = 3, moderado = 2, baixo = 1
+ * Retorna os departamentos ordenados por concentração de risco (Hotspots) para o escopo
+ * @param {Object} scope
  */
-async function getHotspots() {
+async function getHotspots(scope) {
+  assertScope(scope);
+  if (scope.isEmpty) return [];
+
   const pool = await poolPromise;
+  let scopeFilter = '';
+
+  if (!scope.all) {
+    if (scope.departmentIds.length === 0) return [];
+    const idList = scope.departmentIds.map(id => parseInt(id, 10)).join(',');
+    scopeFilter = `AND d.Id IN (${idList})`;
+  }
+
   const result = await pool.request().query(`
     SELECT
       d.Id AS DepartmentId,
@@ -230,6 +277,7 @@ async function getHotspots() {
     FROM dbo.Departments d
     LEFT JOIN dbo.Alerts a ON a.DepartmentId = d.Id
     WHERE d.IsActive = 1
+    ${scopeFilter}
     GROUP BY d.Id, d.Name
     ORDER BY RiskScore DESC, HighRiskCount DESC, d.Name ASC
   `);
@@ -238,6 +286,7 @@ async function getHotspots() {
 }
 
 module.exports = {
+  assertScope,
   list,
   getById,
   createOrIgnore,

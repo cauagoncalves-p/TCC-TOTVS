@@ -1,10 +1,36 @@
 // backend/src/repositories/complianceIssueRepository.js
 const { poolPromise } = require('../config/db');
+const { assertScope } = require('../services/scopeService');
 
-async function list({ status, priority, eventCode, employeeId, department } = {}) {
+async function list({ status, priority, eventCode, employeeId, department, scope } = {}) {
+  assertScope(scope);
+  if (scope.isEmpty) return [];
+
   const pool = await poolPromise;
   const request = pool.request();
   const whereClauses = [];
+
+  if (!scope.all) {
+    if (scope.departmentNames.length === 0) return [];
+    if (department) {
+      const matched = scope.departmentNames.find(
+        d => d.localeCompare(department, undefined, { sensitivity: 'accent' }) === 0
+      );
+      if (!matched) return [];
+      request.input('dept', matched);
+      whereClauses.push('e.Department = @dept');
+    } else {
+      const deptParams = scope.departmentNames.map((name, idx) => {
+        const param = `scopeDept${idx}`;
+        request.input(param, name);
+        return `@${param}`;
+      });
+      whereClauses.push(`e.Department IN (${deptParams.join(', ')})`);
+    }
+  } else if (department) {
+    request.input('dept', department);
+    whereClauses.push('e.Department = @dept');
+  }
 
   if (status) {
     request.input('status', status);
@@ -24,11 +50,6 @@ async function list({ status, priority, eventCode, employeeId, department } = {}
   if (employeeId) {
     request.input('empId', employeeId);
     whereClauses.push('i.EmployeeId = @empId');
-  }
-
-  if (department) {
-    request.input('dept', department);
-    whereClauses.push('e.Department = @dept');
   }
 
   const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
@@ -73,7 +94,10 @@ async function list({ status, priority, eventCode, employeeId, department } = {}
   return result.recordset;
 }
 
-async function getById(id) {
+async function getById(id, scope) {
+  assertScope(scope);
+  if (scope.isEmpty) return undefined;
+
   const pool = await poolPromise;
   const result = await pool.request()
     .input('id', id)
@@ -109,7 +133,17 @@ async function getById(id) {
       LEFT JOIN dbo.Employees e ON e.Id = i.EmployeeId
       WHERE i.Id = @id
     `);
-  return result.recordset[0];
+
+  const row = result.recordset[0];
+  if (!row) return undefined;
+
+  if (!scope.all) {
+    if (!row.EmployeeDepartment || !scope.departmentNames.some(d => d.localeCompare(row.EmployeeDepartment, undefined, { sensitivity: 'accent' }) === 0)) {
+      return undefined; // Out of scope -> 404
+    }
+  }
+
+  return row;
 }
 
 async function upsertIssue({ ruleId, employeeId, entityType, entityId, eventCode, priority, description, runId }) {
@@ -172,10 +206,6 @@ async function updateStatus(id, { status, resolvedBy, resolutionNote }) {
   return result.recordset[0];
 }
 
-/**
- * Fecha como 'corrigida' qualquer inconsistência que estava aberta anteriormente
- * mas que não foi detectada nesta reanálise
- */
 async function resolveMissingIssues({ runId, scope, activeIssueIds = [] }) {
   const pool = await poolPromise;
   const request = pool.request();
@@ -183,7 +213,6 @@ async function resolveMissingIssues({ runId, scope, activeIssueIds = [] }) {
 
   let idFilter = '';
   if (activeIssueIds.length > 0) {
-    // Lista segura de IDs numéricos
     const idList = activeIssueIds.map(n => parseInt(n, 10)).join(',');
     idFilter = `AND i.Id NOT IN (${idList})`;
   }
@@ -212,6 +241,7 @@ async function resolveMissingIssues({ runId, scope, activeIssueIds = [] }) {
 }
 
 module.exports = {
+  assertScope,
   list,
   getById,
   upsertIssue,

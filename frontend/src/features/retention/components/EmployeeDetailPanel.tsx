@@ -1,5 +1,6 @@
 // frontend/src/features/retention/components/EmployeeDetailPanel.tsx
 import React, { useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   X,
   ShieldAlert,
@@ -75,6 +76,16 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
     };
   }, [employeeId, onClose, triggerElement]);
 
+  // Trava a rolagem da página de fundo enquanto o painel de detalhes estiver aberto
+  useEffect(() => {
+    if (!employeeId) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [employeeId]);
+
   if (!employeeId) return null;
 
   const scoreColor =
@@ -88,9 +99,18 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
   const isForbidden = (error as any)?.response?.status === 403;
   const isRateLimited = (error as any)?.response?.status === 429;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-[var(--z-drawer)] flex justify-end bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-[var(--z-drawer)] flex justify-end bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200"
+      style={{
+        position: 'fixed',
+        top: 0,
+        left: 0,
+        right: 0,
+        bottom: 0,
+        width: '100vw',
+        height: '100dvh'
+      }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="detail-panel-title"
@@ -98,10 +118,15 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
       {/* Backdrop clicável */}
       <div className="absolute inset-0" onClick={onClose} aria-hidden="true" />
 
-      {/* Conteúdo do Painel Lateral Deslizante (Tela cheia em mobile < 768px, largura máx 680px em desktop) */}
+      {/* Conteúdo do Painel Lateral Deslizante (Ocupa 100% da altura da tela de ponta a ponta) */}
       <div
         ref={panelRef}
-        className="relative w-full md:max-w-2xl bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col z-10 animate-in slide-in-from-right duration-200 overflow-hidden"
+        className="relative w-full md:max-w-2xl bg-white shadow-2xl border-l border-slate-200 flex flex-col z-10 animate-in slide-in-from-right duration-200 overflow-hidden"
+        style={{
+          height: '100dvh',
+          maxHeight: '100dvh',
+          minHeight: '100dvh'
+        }}
       >
         {/* Cabeçalho Fixo do Painel */}
         <div className="p-4 sm:p-5 border-b border-slate-200 bg-slate-50/80 flex items-start justify-between gap-3 shrink-0">
@@ -298,6 +323,7 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
           TOTVS RH • Inteligência Preditiva • Acompanhamento Ético de Colaboradores
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

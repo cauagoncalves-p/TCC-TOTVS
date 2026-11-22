@@ -38,11 +38,11 @@ const handleUpload = (req, res, next) => {
 // Todas as rotas de conhecimento exigem autenticação
 router.use(authMiddleware);
 
-// Rotas de leitura (permitidas para RH e Gestor)
-router.get('/documents', requireRole(['rh', 'gestor']), knowledgeController.listDocuments);
-router.get('/documents/:id', requireRole(['rh', 'gestor']), knowledgeController.getDocument);
-router.get('/documents/:id/chunks', requireRole(['rh', 'gestor']), knowledgeController.getDocumentChunks);
-router.post('/test-question', requireRole(['rh', 'gestor']), knowledgeController.testQuestion);
+// Rotas de leitura (restritas a RH conforme matriz da PARTE 11; gestor e colaborador recebem 403)
+router.get('/documents', requireRole('rh'), knowledgeController.listDocuments);
+router.get('/documents/:id', requireRole('rh'), knowledgeController.getDocument);
+router.get('/documents/:id/chunks', requireRole('rh'), knowledgeController.getDocumentChunks);
+router.post('/test-question', requireRole('rh'), knowledgeController.testQuestion);
 
 // Rotas administrativas / gestão (restritas a RH)
 router.post('/documents', requireRole('rh'), handleUpload, knowledgeController.uploadDocument);

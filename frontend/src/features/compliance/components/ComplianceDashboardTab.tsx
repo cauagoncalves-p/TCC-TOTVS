@@ -35,6 +35,7 @@ interface ComplianceDashboardTabProps {
   upcomingObligationsCount?: number;
   isLoading: boolean;
   isRh: boolean;
+  isGestor?: boolean;
   onExecuteRun: () => void;
   isExecutingRun: boolean;
 }
@@ -45,6 +46,7 @@ export const ComplianceDashboardTab: React.FC<ComplianceDashboardTabProps> = ({
   upcomingObligationsCount = 2,
   isLoading,
   isRh,
+  isGestor = false,
   onExecuteRun,
   isExecutingRun
 }) => {
@@ -176,7 +178,7 @@ export const ComplianceDashboardTab: React.FC<ComplianceDashboardTabProps> = ({
               onChange={(e) => setSelectedDept(e.target.value)}
               className="border border-slate-300 rounded-lg px-2.5 py-1 text-xs text-slate-700 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
             >
-              <option value="">Todos os departamentos</option>
+              {!isGestor && <option value="">Todos os departamentos</option>}
               {departments.map((d) => (
                 <option key={d} value={d}>
                   {d}

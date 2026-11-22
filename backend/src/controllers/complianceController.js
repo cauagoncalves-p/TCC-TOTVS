@@ -21,6 +21,48 @@ exports.listRules = async (req, res) => {
   }
 };
 
+// GET /api/compliance/dashboard
+exports.getDashboard = async (req, res) => {
+  try {
+    const scope = req.user.scope;
+    const { department } = req.query;
+
+    if (!scope.all) {
+      if (scope.isEmpty) {
+        return res.json({
+          complianceRate: 0,
+          analyzedCount: 0,
+          openIssuesCount: 0,
+          resolvedIssuesCount: 0,
+          issuesByPriority: { alta: 0, media: 0, baixa: 0 },
+          issuesByRule: [],
+          history: [],
+          byDepartment: [],
+          scopeEmpty: true
+        });
+      }
+      if (department) {
+        const inScope = scope.departmentNames.some(
+          d => d.localeCompare(department, undefined, { sensitivity: 'accent' }) === 0
+        );
+        if (!inScope) {
+          return res.status(404).json({ error: 'Departamento não encontrado no seu escopo' });
+        }
+      }
+    }
+
+    const dashboard = await complianceRunService.getDashboard({
+      department: department || undefined,
+      scope
+    });
+
+    return res.json(dashboard);
+  } catch (err) {
+    const status = err.status || 500;
+    return res.status(status).json({ error: err.message || 'Erro interno ao obter dashboard.' });
+  }
+};
+
 // POST /api/compliance/runs
 exports.executeRun = async (req, res) => {
   const { scope, eventCode } = req.body;
@@ -52,18 +94,66 @@ exports.listRuns = async (req, res) => {
 // GET /api/compliance/issues
 exports.listIssues = async (req, res) => {
   try {
+    const scope = req.user.scope;
+    if (!scope.all && scope.isEmpty) {
+      return res.json({ issues: [], scopeEmpty: true });
+    }
+
     const { status, priority, eventCode, employeeId, department } = req.query;
+
+    if (!scope.all && department) {
+      const inScope = scope.departmentNames.some(
+        d => d.localeCompare(department, undefined, { sensitivity: 'accent' }) === 0
+      );
+      if (!inScope) {
+        return res.status(404).json({ error: 'Departamento não encontrado no seu escopo' });
+      }
+    }
+
     const issues = await complianceIssueRepository.list({
       status,
       priority,
       eventCode,
       employeeId: employeeId ? parseInt(employeeId, 10) : undefined,
-      department
+      department,
+      scope
     });
-    return res.json({ issues });
+    return res.json({ issues, scopeEmpty: Boolean(scope.isEmpty) });
   } catch (err) {
     console.error('Erro ao listar inconsistências:', err);
     return res.status(500).json({ error: 'Erro interno ao listar inconsistências.' });
+  }
+};
+
+// GET /api/compliance/issues/:id
+exports.getIssueById = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const scope = req.user.scope;
+
+    const issue = await complianceIssueRepository.getById(id, scope);
+    if (!issue) {
+      return res.status(404).json({ error: 'Inconsistência não encontrada' });
+    }
+
+    // Auditoria: acessos de gestor a detalhes de pessoas (quem e qual colaborador, sem copiar dados)
+    if (req.user.role === 'gestor') {
+      await auditLogRepository.log({
+        userId: req.user.id,
+        action: 'gestor_detalhe_colaborador',
+        entityType: 'ComplianceIssue',
+        entityId: issue.Id,
+        detailsJson: {
+          employeeId: issue.EmployeeId,
+          department: issue.EmployeeDepartment
+        }
+      });
+    }
+
+    return res.json({ issue });
+  } catch (err) {
+    console.error('Erro ao consultar inconsistência:', err);
+    return res.status(500).json({ error: 'Erro interno ao consultar inconsistência.' });
   }
 };
 
@@ -87,12 +177,63 @@ exports.updateIssueStatus = async (req, res) => {
 // GET /api/compliance/esocial/events
 exports.listEsocialEvents = async (req, res) => {
   try {
-    const { status, eventCode } = req.query;
-    const events = await esocialEventRepository.listEvents({ status, eventCode });
-    return res.json({ events });
+    const scope = req.user.scope;
+    if (!scope.all && scope.isEmpty) {
+      return res.json({ events: [], scopeEmpty: true });
+    }
+
+    const { status, eventCode, department } = req.query;
+
+    if (!scope.all && department) {
+      const inScope = scope.departmentNames.some(
+        d => d.localeCompare(department, undefined, { sensitivity: 'accent' }) === 0
+      );
+      if (!inScope) {
+        return res.status(404).json({ error: 'Departamento não encontrado no seu escopo' });
+      }
+    }
+
+    const events = await esocialEventRepository.listEvents({
+      status,
+      eventCode,
+      department,
+      scope
+    });
+    return res.json({ events, scopeEmpty: Boolean(scope.isEmpty) });
   } catch (err) {
     console.error('Erro ao listar eventos eSocial:', err);
     return res.status(500).json({ error: 'Erro interno ao listar eventos eSocial.' });
+  }
+};
+
+// GET /api/compliance/esocial/events/:id
+exports.getEsocialEventById = async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const scope = req.user.scope;
+
+    const event = await esocialEventRepository.getById(id, scope);
+    if (!event) {
+      return res.status(404).json({ error: 'Evento eSocial não encontrado' });
+    }
+
+    if (req.user.role === 'gestor') {
+      await auditLogRepository.log({
+        userId: req.user.id,
+        action: 'gestor_detalhe_colaborador',
+        entityType: 'EsocialEvent',
+        entityId: event.Id,
+        detailsJson: {
+          employeeId: event.EmployeeId,
+          department: event.EmployeeDepartment
+        }
+      });
+    }
+
+    return res.json({ event });
+  } catch (err) {
+    console.error('Erro ao consultar evento eSocial:', err);
+    return res.status(500).json({ error: 'Erro interno ao consultar evento eSocial.' });
   }
 };
 

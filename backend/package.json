@@ -14,7 +14,8 @@
     "test:chat": "node scripts/testChat.js",
     "test:onboarding": "node scripts/testOnboarding.js",
     "test:analytics": "node scripts/testAnalytics.js",
-    "test:compliance": "node scripts/testCompliance.js"
+    "test:compliance": "node scripts/testCompliance.js",
+    "test:scope": "node scripts/testScopeIsolation.js"
   },
   "keywords": [],
   "author": "",

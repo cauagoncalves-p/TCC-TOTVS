@@ -35,12 +35,14 @@ interface SidebarProps {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  // Colaborador
+  // Colaborador e Gestor
   {
     label: 'Assistente RH',
     to: '/chat',
     icon: <MessageSquare className="w-4 h-4" aria-hidden="true" />,
-    roles: ['colaborador']
+    roles: ['colaborador', 'gestor'],
+    badge: 'IA',
+    badgeA11y: 'IA: assistente virtual inteligente'
   },
   {
     label: 'Meus Chamados',
@@ -86,13 +88,13 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Base de Conhecimento',
     to: '/knowledge',
     icon: <BookOpen className="w-4 h-4" aria-hidden="true" />,
-    roles: ['rh', 'gestor']
+    roles: ['rh']
   },
   {
     label: 'Assistente Trabalhista',
     to: '/assistant',
     icon: <HelpCircle className="w-4 h-4" aria-hidden="true" />,
-    roles: ['rh', 'gestor'],
+    roles: ['rh'],
     badge: 'RAG',
     badgeA11y: 'RAG: consulta com documentos'
   },

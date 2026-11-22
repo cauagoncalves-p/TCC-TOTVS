@@ -155,6 +155,22 @@ export const DashboardPage: React.FC = () => {
             <>
               <Card className="p-5 flex flex-col justify-between hover:border-blue-300 transition-all">
                 <div>
+                  <div className="p-2.5 rounded-xl bg-blue-50 text-blue-600 w-fit mb-3">
+                    <MessageSquare className="w-5 h-5" />
+                  </div>
+                  <h3 className="text-base font-semibold text-slate-900 mb-1">Assistente Virtual de RH</h3>
+                  <p className="text-xs text-slate-500 leading-relaxed mb-4">
+                    Tire dúvidas em linguagem natural sobre políticas, holerites, benefícios e saldo de férias com IA generativa.
+                  </p>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => navigate('/chat')} className="w-full justify-between">
+                  <span>Conversar com a IA</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Button>
+              </Card>
+
+              <Card className="p-5 flex flex-col justify-between hover:border-blue-300 transition-all">
+                <div>
                   <div className="p-2.5 rounded-xl bg-indigo-50 text-indigo-600 w-fit mb-3">
                     <TrendingUp className="w-5 h-5" />
                   </div>

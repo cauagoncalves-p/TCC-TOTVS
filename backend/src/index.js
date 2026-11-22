@@ -29,6 +29,8 @@ const adminUserRoutes = require('./routes/adminUsers');
 const knowledgeRoutes = require('./routes/knowledge');
 const ticketRoutes = require('./routes/tickets');
 const retentionRoutes = require('./routes/retention');
+const predictionRoutes = require('./routes/predictions');
+const obligationRoutes = require('./routes/obligations');
 
 app.use('/api/auth', authRoutes);
 app.use('/api', meRoutes);
@@ -36,7 +38,9 @@ app.use('/api', chatRoutes);
 app.use('/api/onboarding', onboardingRoutes);
 app.use('/api/analytics', analyticsRoutes);
 app.use('/api/alerts', alertRoutes);
+app.use('/api/predictions', predictionRoutes);
 app.use('/api/compliance', complianceRoutes);
+app.use('/api/obligations', obligationRoutes);
 app.use('/api/admin/users', adminUserRoutes);
 app.use('/api/knowledge', knowledgeRoutes);
 app.use('/api/tickets', ticketRoutes);

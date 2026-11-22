@@ -2,20 +2,23 @@
 const jwt = require('jsonwebtoken');
 require('dotenv').config();
 const userRepository = require('../repositories/userRepository');
+const scopeService = require('../services/scopeService');
 
 // Cache em memória de usuários ativos: userId -> { user, expiresAt }
 const userCache = new Map();
 const CACHE_TTL_MS = 60 * 1000; // 60 segundos
 
 /**
- * Invalida o cache em memória de um usuário ou de todos
+ * Invalida o cache em memória de um usuário ou de todos (incluindo escopo)
  * @param {number|string|null} userId
  */
 function invalidateUserCache(userId) {
   if (userId !== undefined && userId !== null) {
     userCache.delete(Number(userId));
+    scopeService.invalidate(Number(userId));
   } else {
     userCache.clear();
+    scopeService.invalidate();
   }
 }
 
@@ -46,7 +49,7 @@ async function getUserCached(userId) {
 }
 
 /**
- * Middleware de autenticação JWT com validação de status ativo e troca de senha obrigatória
+ * Middleware de autenticação JWT com validação de status ativo e carga de escopo
  */
 async function authMiddleware(req, res, next) {
   const authHeader = req.headers['authorization'];
@@ -76,12 +79,16 @@ async function authMiddleware(req, res, next) {
       return res.status(401).json({ error: 'Credenciais inválidas' });
     }
 
+    // 2. Resolve escopo do usuário (com cache de 60s em scopeService)
+    const scope = await scopeService.resolve(user);
+
     req.user = {
       id: user.Id,
       email: user.Email,
       role: user.Role,
       isActive: Boolean(user.IsActive),
-      mustChangePassword: Boolean(user.MustChangePassword)
+      mustChangePassword: Boolean(user.MustChangePassword),
+      scope
     };
 
     // 3. Se MustChangePassword = 1, bloquear todas as rotas com 403 e código PASSWORD_CHANGE_REQUIRED,

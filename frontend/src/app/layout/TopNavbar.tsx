@@ -23,6 +23,7 @@ import { AccessibilityPanel } from '../../features/accessibility/components/Acce
 import { ThemeToggle } from '../../features/theme/components/ThemeToggle';
 import { ChangePasswordModal } from '../../features/admin/components/ChangePasswordModal';
 import { FloatingPanel } from '../../components/ui/FloatingPanel';
+import { useMe } from '../../features/me/hooks';
 
 interface TopNavbarProps {
   onToggleMobileSidebar?: () => void;
@@ -31,6 +32,9 @@ interface TopNavbarProps {
 export const TopNavbar: React.FC<TopNavbarProps> = ({ onToggleMobileSidebar }) => {
   const navigate = useNavigate();
   const user = authService.getUser();
+  const { data: meData } = useMe();
+  const displayName = meData?.FullName || user?.email || 'Usuário';
+
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [isOpen, setIsOpen] = useState<boolean>(false);
@@ -240,7 +244,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ onToggleMobileSidebar }) =
           </FloatingPanel>
         </div>
 
-        <div className="h-4 w-px bg-border-subtle"></div>
+        <div className="h-4 w-px" style={{ backgroundColor: 'var(--border-nav)' }}></div>
 
         {/* Menu do Usuário */}
         <div>
@@ -258,19 +262,24 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ onToggleMobileSidebar }) =
             <div className="w-8 h-8 rounded-full bg-accent-primary/15 border border-accent-primary/30 flex items-center justify-center text-accent-primary font-bold shrink-0">
               <UserIcon className="w-4 h-4" aria-hidden="true" />
             </div>
-            {/* E-mail com truncate e dica para não estourar a topbar */}
-            <div className="hidden md:block text-left min-w-0 max-w-[160px]">
+            {/* Nome/E-mail com truncate e contraste perfeito em claro e escuro */}
+            <div className="hidden md:block text-left min-w-0 max-w-[180px]">
               <span
-                className="text-xs font-semibold text-text-primary block leading-tight truncate"
-                title={user?.email || 'Usuário'}
+                className="text-xs font-semibold block leading-tight truncate"
+                style={{ color: 'var(--text-nav)' }}
+                title={displayName}
               >
-                {user?.email || 'Usuário'}
+                {displayName}
               </span>
               <span className="text-[10px] text-accent-secondary block uppercase font-medium truncate">
                 {user?.role}
               </span>
             </div>
-            <ChevronDown className="w-3.5 h-3.5 text-text-muted hidden sm:block shrink-0" aria-hidden="true" />
+            <ChevronDown
+              className="w-3.5 h-3.5 hidden sm:block shrink-0"
+              style={{ color: 'var(--text-nav-muted)' }}
+              aria-hidden="true"
+            />
           </button>
 
           {/* Painel Flutuante do Menu do Usuário em Portal */}
@@ -288,8 +297,13 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ onToggleMobileSidebar }) =
                 Conectado como
               </span>
               <span className="text-xs font-bold text-text-primary block truncate">
-                {user?.email}
+                {displayName}
               </span>
+              {meData?.FullName && user?.email && (
+                <span className="text-[11px] text-text-muted block truncate mt-0.5">
+                  {user.email}
+                </span>
+              )}
               <span className="text-[10px] uppercase font-semibold text-accent-primary bg-accent-primary/10 border border-accent-primary/25 px-1.5 py-0.5 rounded inline-block mt-1">
                 Perfil: {user?.role}
               </span>
@@ -330,7 +344,8 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({ onToggleMobileSidebar }) =
           variant="ghost"
           size="sm"
           onClick={() => authService.logout()}
-          className="text-text-secondary hover:text-rose-500 hover:bg-rose-500/10 gap-1.5 text-xs hidden lg:flex"
+          className="hover:text-rose-400 hover:bg-rose-500/10 gap-1.5 text-xs hidden lg:flex"
+          style={{ color: 'var(--text-nav-muted)' }}
           title="Encerrar sessão"
         >
           <LogOut className="w-3.5 h-3.5" />

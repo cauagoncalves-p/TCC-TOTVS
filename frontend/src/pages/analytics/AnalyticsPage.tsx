@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   TrendingDown,
   Clock,
@@ -15,6 +15,7 @@ import { StatCard } from '../../components/ui/StatCard';
 import { Card } from '../../components/ui/Card';
 import { Skeleton } from '../../components/ui/Skeleton';
 import { ErrorState } from '../../components/ui/ErrorState';
+import { ScopeChip } from '../../components/ui/ScopeChip';
 import { authService } from '../../services/authService';
 import {
   useDepartments,
@@ -42,6 +43,7 @@ interface AnalyticsPageProps {
 export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({ initialTab = 'geral' }) => {
   const user = authService.getUser();
   const isRh = user?.role === 'rh';
+  const isGestor = user?.role === 'gestor';
 
   // Se não for RH, a aba de colaboradores é estritamente inacessível
   const [activeTab, setActiveTab] = useState<'geral' | 'colaboradores'>(
@@ -53,6 +55,13 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({ initialTab = 'gera
   // Queries
   const { data: deptData, isLoading: loadingDepts } = useDepartments();
   const departments = deptData?.departments || [];
+
+  // Gestor com 1 departamento: inicializa o filtro automaticamente com esse departamento
+  useEffect(() => {
+    if (isGestor && departments.length === 1 && filters.departmentId === null) {
+      setFilters((prev) => ({ ...prev, departmentId: departments[0].Id }));
+    }
+  }, [isGestor, departments, filters.departmentId]);
 
   const {
     data: summary,
@@ -94,6 +103,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({ initialTab = 'gera
           title="Inteligência Preditiva"
           subtitle="Painel estratégico de absenteísmo, horas extras, turnover e alertas de risco."
         />
+        <ScopeChip />
         <ErrorState
           title="Erro ao carregar indicadores"
           message="Não foi possível obter os dados analíticos consolidados. Tente novamente."
@@ -112,6 +122,9 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({ initialTab = 'gera
         title="Inteligência Preditiva"
         subtitle="Painel estratégico de absenteísmo, horas extras, turnover e índice de atenção para retenção."
       />
+
+      {/* Chip de escopo — visível apenas para gestor */}
+      <ScopeChip />
 
       {/* Navegação de Abas (Aba Colaboradores visível exclusivamente para RH) */}
       {isRh && (
@@ -156,7 +169,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({ initialTab = 'gera
       {/* Conteúdo da Aba Ativa */}
       {isRh && activeTab === 'colaboradores' ? (
         <RetentionEmployeesTab />
-      ) : (
+      ) : isGestor && !loadingDepts && departments.length === 0 ? null : (
         <>
           {/* Aviso Obrigatório */}
           <DisclaimerBanner type="analytics" />
@@ -166,6 +179,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({ initialTab = 'gera
             departments={departments}
             filters={filters}
             onChange={setFilters}
+            isGestor={isGestor}
           />
 
           {/* Cards de Métricas Principais */}
@@ -283,6 +297,7 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({ initialTab = 'gera
               departments={departments}
               isLoading={loadingAlerts}
               isRh={isRh}
+              isGestor={isGestor}
             />
           </Card>
 

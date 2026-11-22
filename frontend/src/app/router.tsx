@@ -57,11 +57,11 @@ export const router = createBrowserRouter([
         index: true,
         element: <DashboardPage />
       },
-      // Rotas do Colaborador
+      // Rotas do Colaborador e Gestor (Assistente RH com IA)
       {
         path: 'chat',
         element: (
-          <RequireRole allowedRoles={['colaborador']}>
+          <RequireRole allowedRoles={['colaborador', 'gestor']}>
             <ChatPage />
           </RequireRole>
         )
@@ -195,11 +195,11 @@ export const router = createBrowserRouter([
         )
       },
 
-      // Rotas de Conhecimento e Assistente Trabalhista (RH e Gestor) - Fase F4c / 5D
+      // Rotas de Conhecimento e Assistente Trabalhista (RH) - Fase F4c / 5D
       {
         path: 'knowledge',
         element: (
-          <RequireRole allowedRoles={['rh', 'gestor']}>
+          <RequireRole allowedRoles={['rh']}>
             <KnowledgePage />
           </RequireRole>
         )
@@ -235,7 +235,7 @@ export const router = createBrowserRouter([
       {
         path: 'assistant',
         element: (
-          <RequireRole allowedRoles={['rh', 'gestor']}>
+          <RequireRole allowedRoles={['rh']}>
             <LaborAssistantPage />
           </RequireRole>
         )

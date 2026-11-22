@@ -2,12 +2,15 @@
 const departmentRepository = require('../repositories/departmentRepository');
 const metricsRepository = require('../repositories/metricsRepository');
 const alertRepository = require('../repositories/alertRepository');
+const { assertScope } = require('./scopeService');
 
 /**
- * Retorna lista de departamentos ativos
+ * Retorna lista de departamentos ativos no escopo
+ * @param {Object} scope
  */
-async function getDepartments() {
-  return await departmentRepository.listActive();
+async function getDepartments(scope) {
+  assertScope(scope);
+  return await departmentRepository.listActive(scope);
 }
 
 /**
@@ -34,10 +37,32 @@ function getPreviousPeriodDates(fromStr, toStr) {
 
 /**
  * Retorna os cards de resumo para o dashboard com variação vs. período anterior
- * @param {Object} params { from, to, departmentId }
+ * @param {Object} params { from, to, departmentId, scope }
  */
-async function getSummary({ from, to, departmentId }) {
-  const latestMonth = await metricsRepository.getLatestMonth();
+async function getSummary({ from, to, departmentId, scope }) {
+  assertScope(scope);
+
+  if (scope.isEmpty) {
+    return {
+      period: { from: null, to: null, monthsCount: 0 },
+      departmentId: null,
+      cards: {
+        absenceRate: { value: 0, unit: '%', delta: null },
+        overtimePerEmployee: { value: 0, unit: 'h/colaborador', delta: null },
+        turnoverRate: { value: 0, unit: '%', delta: null },
+        activeAlerts: { value: 0, unit: 'alertas' }
+      },
+      totals: {
+        avgHeadcount: 0,
+        totalAbsenceDays: 0,
+        totalOvertimeHours: 0,
+        totalHires: 0,
+        totalTerminations: 0
+      }
+    };
+  }
+
+  const latestMonth = await metricsRepository.getLatestMonth(scope);
 
   // Período padrão: últimos 12 meses até o último mês fechado
   let fromDate = from;
@@ -51,15 +76,16 @@ async function getSummary({ from, to, departmentId }) {
     fromDate = `${y}-${m}-01`;
   }
 
-  // 1. Agregados do período atual
+  // 1. Agregados do período atual restritos ao escopo
   const currentAgg = await metricsRepository.getPeriodAggregates({
     from: fromDate,
     to: toDate,
-    departmentId
+    departmentId,
+    scope
   });
 
-  // 2. Alertas ativos no departamento/geral
-  const activeAlerts = await alertRepository.countActive({ departmentId });
+  // 2. Alertas ativos no departamento ou escopo
+  const activeAlerts = await alertRepository.countActive({ departmentId, scope });
 
   // 3. Período anterior para cálculo de variação
   let deltas = {
@@ -73,7 +99,8 @@ async function getSummary({ from, to, departmentId }) {
     const prevAgg = await metricsRepository.getPeriodAggregates({
       from: prevPeriod.fromPrev,
       to: prevPeriod.toPrev,
-      departmentId
+      departmentId,
+      scope
     });
 
     if (prevAgg.monthsCount > 0) {
@@ -125,10 +152,13 @@ async function getSummary({ from, to, departmentId }) {
 
 /**
  * Retorna a série temporal dos 3 indicadores para o gráfico de evolução
- * @param {Object} params { from, to, departmentId }
+ * @param {Object} params { from, to, departmentId, scope }
  */
-async function getTimeseries({ from, to, departmentId }) {
-  const latestMonth = await metricsRepository.getLatestMonth();
+async function getTimeseries({ from, to, departmentId, scope }) {
+  assertScope(scope);
+  if (scope.isEmpty) return [];
+
+  const latestMonth = await metricsRepository.getLatestMonth(scope);
 
   // Padrão: 12 meses até o último mês
   let fromDate = from;
@@ -145,25 +175,33 @@ async function getTimeseries({ from, to, departmentId }) {
   return await metricsRepository.getTimeseries({
     from: fromDate,
     to: toDate,
-    departmentId
+    departmentId,
+    scope
   });
 }
 
 /**
- * Retorna o comparativo entre todos os departamentos em um mês específico
+ * Retorna o comparativo entre departamentos no escopo em um mês específico
  * @param {string} [month] - 'YYYY-MM-01'
+ * @param {Object} scope
  */
-async function getByDepartment(month = null) {
-  const targetMonth = month || await metricsRepository.getLatestMonth();
+async function getByDepartment(month = null, scope) {
+  assertScope(scope);
+  if (scope.isEmpty) return [];
+
+  const targetMonth = month || await metricsRepository.getLatestMonth(scope);
   if (!targetMonth) return [];
-  return await metricsRepository.getByDepartmentForMonth(targetMonth);
+  return await metricsRepository.getByDepartmentForMonth(targetMonth, scope);
 }
 
 /**
- * Retorna o ranking de concentração de risco (Hotspots)
+ * Retorna o ranking de concentração de risco (Hotspots) para o escopo
+ * @param {Object} scope
  */
-async function getHotspots() {
-  return await alertRepository.getHotspots();
+async function getHotspots(scope) {
+  assertScope(scope);
+  if (scope.isEmpty) return [];
+  return await alertRepository.getHotspots(scope);
 }
 
 module.exports = {

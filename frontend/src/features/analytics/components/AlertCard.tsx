@@ -44,9 +44,8 @@ export const AlertCard: React.FC<AlertCardProps> = ({
   isUpdating
 }) => {
   const indicators = alert.indicators ?? parseIndicators(alert.IndicatorsJson);
-  const canMarkRead = alert.Status === 'novo';
-  const canMarkResolved = alert.Status !== 'resolvido';
-  // gestor can also mark alerts — only generate is rh-only per spec
+  const canMarkRead = isRh && alert.Status === 'novo';
+  const canMarkResolved = isRh && alert.Status !== 'resolvido';
 
   return (
     <Card className="p-4 space-y-3">

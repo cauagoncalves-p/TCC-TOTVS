@@ -12,13 +12,15 @@ interface AlertsCenterProps {
   departments: Department[];
   isLoading: boolean;
   isRh: boolean;
+  isGestor?: boolean;
 }
 
 export const AlertsCenter: React.FC<AlertsCenterProps> = ({
   alerts,
   departments,
   isLoading,
-  isRh
+  isRh,
+  isGestor = false
 }) => {
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [riskFilter, setRiskFilter] = useState<string>('');
@@ -83,7 +85,7 @@ export const AlertsCenter: React.FC<AlertsCenterProps> = ({
             onChange={(e) => setDeptFilter(e.target.value)}
             className="border border-slate-300 rounded-lg px-2.5 py-1 text-xs text-slate-700 focus:outline-none focus:ring-1 focus:ring-blue-500 bg-white"
           >
-            <option value="">Todos os deptos</option>
+            {!isGestor && <option value="">Todos os deptos</option>}
             {departments.map((d) => (
               <option key={d.Id} value={String(d.Id)}>
                 {d.Name}

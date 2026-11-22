@@ -10,11 +10,20 @@ async function generateAlerts() {
 }
 
 /**
- * Lista alertas com filtros
- * @param {Object} filters { status, risk, departmentId }
+ * Lista alertas com filtros e escopo
+ * @param {Object} filters { status, risk, departmentId, scope }
  */
 async function listAlerts(filters) {
   return await alertRepository.list(filters);
+}
+
+/**
+ * Busca alerta por ID respeitando escopo
+ * @param {number} id
+ * @param {Object} scope
+ */
+async function getAlertById(id, scope) {
+  return await alertRepository.getById(id, scope);
 }
 
 /**
@@ -22,8 +31,9 @@ async function listAlerts(filters) {
  * @param {number} id
  * @param {string} status
  * @param {number} userId
+ * @param {Object} [scope]
  */
-async function updateAlertStatus(id, status, userId) {
+async function updateAlertStatus(id, status, userId, scope = { all: true }) {
   const allowed = ['lido', 'resolvido'];
   if (!status || !allowed.includes(status)) {
     const error = new Error(`Status inválido. Valores aceitos: ${allowed.join(', ')}.`);
@@ -31,7 +41,7 @@ async function updateAlertStatus(id, status, userId) {
     throw error;
   }
 
-  const existing = await alertRepository.getById(id);
+  const existing = await alertRepository.getById(id, scope);
   if (!existing) {
     const error = new Error('Alerta não encontrado.');
     error.status = 404;
@@ -44,5 +54,6 @@ async function updateAlertStatus(id, status, userId) {
 module.exports = {
   generateAlerts,
   listAlerts,
+  getAlertById,
   updateAlertStatus
 };

@@ -1,10 +1,36 @@
 // backend/src/repositories/esocialEventRepository.js
 const { poolPromise } = require('../config/db');
+const { assertScope } = require('../services/scopeService');
 
-async function listEvents({ status, eventCode } = {}) {
+async function listEvents({ status, eventCode, department, scope } = {}) {
+  assertScope(scope);
+  if (scope.isEmpty) return [];
+
   const pool = await poolPromise;
   const request = pool.request();
   const whereClauses = [];
+
+  if (!scope.all) {
+    if (scope.departmentNames.length === 0) return [];
+    if (department) {
+      const matched = scope.departmentNames.find(
+        d => d.localeCompare(department, undefined, { sensitivity: 'accent' }) === 0
+      );
+      if (!matched) return [];
+      request.input('dept', matched);
+      whereClauses.push('e.Department = @dept');
+    } else {
+      const deptParams = scope.departmentNames.map((name, idx) => {
+        const param = `scopeDept${idx}`;
+        request.input(param, name);
+        return `@${param}`;
+      });
+      whereClauses.push(`e.Department IN (${deptParams.join(', ')})`);
+    }
+  } else if (department) {
+    request.input('dept', department);
+    whereClauses.push('e.Department = @dept');
+  }
 
   if (status) {
     request.input('status', status);
@@ -43,7 +69,10 @@ async function listEvents({ status, eventCode } = {}) {
   return result.recordset;
 }
 
-async function getById(id) {
+async function getById(id, scope) {
+  assertScope(scope);
+  if (scope.isEmpty) return undefined;
+
   const pool = await poolPromise;
   const result = await pool.request()
     .input('id', id)
@@ -66,7 +95,17 @@ async function getById(id) {
       LEFT JOIN dbo.Leaves l ON l.Id = ev.LeaveId
       WHERE ev.Id = @id
     `);
-  return result.recordset[0];
+
+  const row = result.recordset[0];
+  if (!row) return undefined;
+
+  if (!scope.all) {
+    if (!row.EmployeeDepartment || !scope.departmentNames.some(d => d.localeCompare(row.EmployeeDepartment, undefined, { sensitivity: 'accent' }) === 0)) {
+      return undefined; // Out of scope -> 404
+    }
+  }
+
+  return row;
 }
 
 async function updateStatus(id, { status, lastRunId }) {
@@ -119,6 +158,7 @@ async function hasOpenHighPriorityIssues(eventId) {
 }
 
 module.exports = {
+  assertScope,
   listEvents,
   getById,
   updateStatus,
