@@ -1,6 +1,7 @@
 // backend/src/services/retentionService.js
 const retentionConfig = require('../config/retentionScore');
 const retentionRepository = require('../repositories/retentionRepository');
+const { assertScope } = require('./scopeService');
 
 /**
  * Calcula a mediana de um array de números
@@ -366,9 +367,11 @@ async function computeRetentionAttentionIndex({ departmentId } = {}) {
 /**
  * Consulta a lista paginada e filtrada de colaboradores com índice de atenção
  */
-async function getEmployeesList(filters = {}) {
+async function getEmployeesList(filters = {}, userScope, userRole) {
+  assertScope(userScope);
+
   const {
-    scope = 'company',
+    scope: clientScope = 'company',
     departmentId,
     level,
     q,
@@ -378,12 +381,42 @@ async function getEmployeesList(filters = {}) {
     limit = 25
   } = filters;
 
+  const isGestor = userRole === 'gestor';
+
+  // 1. Gestor sem departamento: lista vazia com scopeEmpty: true
+  if (isGestor && userScope.isEmpty) {
+    return {
+      employees: [],
+      total: 0,
+      page: 1,
+      limit: parseInt(limit, 10) || 25,
+      totalPages: 1,
+      departments: [],
+      scopeEmpty: true
+    };
+  }
+
+  // 2. Se for gestor e o cliente passou departmentId fora do escopo: 404
+  if (isGestor && departmentId) {
+    const dId = parseInt(departmentId, 10);
+    if (!userScope.departmentIds.includes(dId)) {
+      const err = new Error('Departamento fora do escopo de acesso');
+      err.status = 404;
+      throw err;
+    }
+  }
+
   const { employees, departments } = await computeRetentionAttentionIndex();
 
   let filtered = employees;
 
-  // Filtro por escopo e departamento
-  if (scope === 'department' && departmentId) {
+  // 3. Aplica escopo do gestor (NUNCA confia em parâmetro do cliente, ignora scope=company)
+  if (isGestor) {
+    filtered = filtered.filter(e => userScope.departmentIds.includes(e.departmentId));
+    if (departmentId) {
+      filtered = filtered.filter(e => String(e.departmentId) === String(departmentId));
+    }
+  } else if (clientScope === 'department' && departmentId) {
     filtered = filtered.filter(e => String(e.departmentId) === String(departmentId));
   }
 
@@ -392,7 +425,7 @@ async function getEmployeesList(filters = {}) {
     filtered = filtered.filter(e => e.level === level);
   }
 
-  // Filtro por busca textual (nome ou matrícula)
+  // Filtro por busca textual (nome ou matrícula) - só procura dentro do escopo
   if (q && typeof q === 'string' && q.trim()) {
     const term = q.trim().toLowerCase();
     filtered = filtered.filter(e =>
@@ -436,24 +469,61 @@ async function getEmployeesList(filters = {}) {
   const offset = (pageNum - 1) * pageSize;
   const pagedEmployees = filtered.slice(offset, offset + pageSize);
 
+  // Departamentos disponíveis: para gestor, apenas os departamentos do seu escopo!
+  const availableDepartments = isGestor
+    ? departments.filter(d => userScope.departmentIds.includes(d.Id))
+    : departments;
+
   return {
     employees: pagedEmployees,
     total,
     page: pageNum,
     limit: pageSize,
     totalPages,
-    departments
+    departments: availableDepartments
   };
 }
 
 /**
  * Consulta a contagem agregada de colaboradores por nível
  */
-async function getSummary({ scope = 'company', departmentId } = {}) {
+async function getSummary(filters = {}, userScope, userRole) {
+  assertScope(userScope);
+
+  const { scope: clientScope = 'company', departmentId } = filters;
+  const isGestor = userRole === 'gestor';
+
+  if (isGestor && userScope.isEmpty) {
+    return {
+      total: 0,
+      alta: 0,
+      moderada: 0,
+      baixa: 0,
+      insuficiente: 0,
+      nao_aplicavel: 0,
+      scopeEmpty: true
+    };
+  }
+
+  if (isGestor && departmentId) {
+    const dId = parseInt(departmentId, 10);
+    if (!userScope.departmentIds.includes(dId)) {
+      const err = new Error('Departamento fora do escopo de acesso');
+      err.status = 404;
+      throw err;
+    }
+  }
+
   const { employees } = await computeRetentionAttentionIndex();
 
   let filtered = employees;
-  if (scope === 'department' && departmentId) {
+
+  if (isGestor) {
+    filtered = filtered.filter(e => userScope.departmentIds.includes(e.departmentId));
+    if (departmentId) {
+      filtered = filtered.filter(e => String(e.departmentId) === String(departmentId));
+    }
+  } else if (clientScope === 'department' && departmentId) {
     filtered = filtered.filter(e => String(e.departmentId) === String(departmentId));
   }
 
@@ -523,8 +593,16 @@ async function compareWithSeedGabarito() {
 /**
  * Retorna os detalhes completos de um colaborador para o painel lateral
  */
-async function getEmployeeDetail(employeeId) {
+async function getEmployeeDetail(employeeId, userScope, userRole) {
+  assertScope(userScope);
+
   const empId = parseInt(employeeId, 10);
+  const isGestor = userRole === 'gestor';
+
+  if (isGestor && userScope.isEmpty) {
+    return null;
+  }
+
   const { employees, referenceDate } = await computeRetentionAttentionIndex();
   const employee = employees.find(e => e.id === empId);
 
@@ -532,10 +610,18 @@ async function getEmployeeDetail(employeeId) {
     return null;
   }
 
+  // Verifica se o colaborador está dentro do escopo do gestor (404 se estiver fora)
+  if (isGestor) {
+    if (!userScope.departmentIds.includes(employee.departmentId)) {
+      return null;
+    }
+  }
+
   // Busca dados complementares
   const [careerHistory, followUps, allAttendance, allEmployees] = await Promise.all([
     retentionRepository.getEmployeeCareerHistory(empId),
-    retentionRepository.getFollowUps(empId),
+    // Gestor NUNCA recebe as notas de acompanhamento do RH
+    isGestor ? Promise.resolve([]) : retentionRepository.getFollowUps(empId),
     retentionRepository.getAttendanceHistory(new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth() - 14, 1))),
     retentionRepository.getActiveEmployees()
   ]);
@@ -603,7 +689,7 @@ async function getEmployeeDetail(employeeId) {
       newJobTitle: c.NewJobTitle,
       note: c.Note
     })),
-    followUps: followUps.map(f => ({
+    followUps: isGestor ? [] : followUps.map(f => ({
       id: f.Id,
       actionType: f.ActionType,
       note: f.Note,

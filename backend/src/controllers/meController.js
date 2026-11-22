@@ -11,7 +11,8 @@ exports.getProfile = async (req, res) => {
       FullName: profile.FullName,
       JobTitle: profile.JobTitle,
       Department: profile.Department,
-      HireDate: profile.HireDate
+      HireDate: profile.HireDate,
+      retentionGestorEnabled: process.env.RETENTION_GESTOR_ENABLED !== 'false'
     });
   } catch (err) {
     console.error('Erro ao buscar perfil:', err);

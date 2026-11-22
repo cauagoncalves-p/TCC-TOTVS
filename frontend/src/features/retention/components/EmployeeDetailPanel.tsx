@@ -25,6 +25,7 @@ import { FollowUpForm } from './FollowUpForm';
 import { FollowUpList } from './FollowUpList';
 import { DATA_QUALITY_LABELS, TREND_LABELS } from '../labels';
 import { ErrorState } from '../../../components/ui/ErrorState';
+import { authService } from '../../../services/authService';
 import { cn } from '../../../lib/utils';
 
 interface EmployeeDetailPanelProps {
@@ -40,6 +41,9 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
 }) => {
   const panelRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
+
+  const user = authService.getUser();
+  const isGestor = user?.role === 'gestor';
 
   const {
     data: emp,
@@ -184,11 +188,13 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
             <div className="py-6">
               {isForbidden ? (
                 <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-sm">
-                  Acesso restrito ao RH. Você não possui autorização para visualizar este colaborador.
+                  {isGestor
+                    ? 'Acesso não autorizado a este colaborador.'
+                    : 'Acesso restrito ao RH. Você não possui autorização para visualizar este colaborador.'}
                 </div>
               ) : isNotFound ? (
                 <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl text-slate-600 text-sm text-center">
-                  Colaborador não encontrado ou inativo.
+                  Colaborador não encontrado ou fora do escopo de acesso.
                 </div>
               ) : isRateLimited ? (
                 <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-sm">
@@ -305,15 +311,17 @@ export const EmployeeDetailPanel: React.FC<EmployeeDetailPanelProps> = ({
               {/* Bloco 5: O que NÃO é considerado (Transparência Ética) */}
               <NotConsideredBox />
 
-              {/* Bloco 6: Acompanhamento de RH (Fase C) */}
-              <div className="pt-4 border-t border-slate-200 space-y-5">
-                <FollowUpForm
-                  employeeId={emp.id}
-                  onSuccess={() => refetch()}
-                />
+              {/* Bloco 6: Acompanhamento de RH (Fase C) - Apenas para perfil RH */}
+              {!isGestor && (
+                <div className="pt-4 border-t border-slate-200 space-y-5">
+                  <FollowUpForm
+                    employeeId={emp.id}
+                    onSuccess={() => refetch()}
+                  />
 
-                <FollowUpList followUps={emp.followUps || []} />
-              </div>
+                  <FollowUpList followUps={emp.followUps || []} />
+                </div>
+              )}
             </>
           )}
         </div>

@@ -34,6 +34,7 @@ import { DepartmentComparisonChart } from '../../features/analytics/components/D
 import { HotspotRankingChart } from '../../features/analytics/components/HotspotRankingChart';
 import { AlertsCenter } from '../../features/analytics/components/AlertsCenter';
 import { RetentionEmployeesTab } from '../../features/retention/components/RetentionEmployeesTab';
+import { useRetentionConfig } from '../../features/retention/hooks';
 import { cn } from '../../lib/utils';
 
 interface AnalyticsPageProps {
@@ -45,9 +46,14 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({ initialTab = 'gera
   const isRh = user?.role === 'rh';
   const isGestor = user?.role === 'gestor';
 
-  // Se não for RH, a aba de colaboradores é estritamente inacessível
+  // Configuração do modelo de retenção (contém a flag de ativação para gestor)
+  const { data: retentionModelConfig } = useRetentionConfig();
+  const retentionGestorEnabled = retentionModelConfig?.retentionGestorEnabled ?? true;
+  const canAccessRetention = isRh || (isGestor && retentionGestorEnabled);
+
+  // Aba ativa: só abre colaboradores se tiver permissão
   const [activeTab, setActiveTab] = useState<'geral' | 'colaboradores'>(
-    isRh && initialTab === 'colaboradores' ? 'colaboradores' : 'geral'
+    canAccessRetention && initialTab === 'colaboradores' ? 'colaboradores' : 'geral'
   );
 
   const [filters, setFilters] = useState<AnalyticsFilters>(defaultFilters());
@@ -126,9 +132,9 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({ initialTab = 'gera
       {/* Chip de escopo — visível apenas para gestor */}
       <ScopeChip />
 
-      {/* Navegação de Abas (Aba Colaboradores visível exclusivamente para RH) */}
-      {isRh && (
-        <div className="flex border-b border-slate-200 gap-2 overflow-x-auto pb-px" role="tablist" aria-label="Abas de Inteligência">
+      {/* Navegação de Abas (visível se tiver acesso ao índice de atenção) */}
+      {canAccessRetention && (
+        <div className="flex border-b border-slate-200 dark:border-slate-800 gap-2 overflow-x-auto pb-px" role="tablist" aria-label="Abas de Inteligência">
           <button
             type="button"
             role="tab"
@@ -137,8 +143,8 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({ initialTab = 'gera
             className={cn(
               'flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-t-lg transition-all border-b-2 -mb-px whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-brand-500',
               activeTab === 'geral'
-                ? 'border-brand-500 text-brand-700 bg-brand-50/50'
-                : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                ? 'border-brand-500 text-brand-700 bg-brand-50/50 dark:bg-brand-950/20'
+                : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-200'
             )}
           >
             <BarChart3 className="w-4 h-4" aria-hidden="true" />
@@ -153,21 +159,26 @@ export const AnalyticsPage: React.FC<AnalyticsPageProps> = ({ initialTab = 'gera
             className={cn(
               'flex items-center gap-2 px-4 py-2.5 text-xs font-semibold rounded-t-lg transition-all border-b-2 -mb-px whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-brand-500',
               activeTab === 'colaboradores'
-                ? 'border-brand-500 text-brand-700 bg-brand-50/50'
-                : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50'
+                ? 'border-brand-500 text-brand-700 bg-brand-50/50 dark:bg-brand-950/20'
+                : 'border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50 dark:text-slate-400 dark:hover:text-slate-200'
             )}
           >
             <Users className="w-4 h-4 text-brand-600" aria-hidden="true" />
             <span>Colaboradores (Índice de Atenção)</span>
-            <span className="ml-1 px-1.5 py-0.2 rounded text-[10px] font-bold bg-blue-100 text-blue-800 uppercase tracking-wide">
-              RH
+            <span className={cn(
+              "ml-1 px-1.5 py-0.2 rounded text-[10px] font-bold uppercase tracking-wide",
+              isRh
+                ? "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300"
+                : "bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300"
+            )}>
+              {isRh ? 'RH' : 'Seu time'}
             </span>
           </button>
         </div>
       )}
 
       {/* Conteúdo da Aba Ativa */}
-      {isRh && activeTab === 'colaboradores' ? (
+      {canAccessRetention && activeTab === 'colaboradores' ? (
         <RetentionEmployeesTab />
       ) : isGestor && !loadingDepts && departments.length === 0 ? null : (
         <>

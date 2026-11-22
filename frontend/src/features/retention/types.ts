@@ -89,6 +89,7 @@ export interface RetentionSummary {
   baixa: number;
   insuficiente: number;
   nao_aplicavel: number;
+  scopeEmpty?: boolean;
 }
 
 export interface RetentionFilters {
@@ -109,12 +110,14 @@ export interface RetentionListResponse {
   limit: number;
   totalPages: number;
   departments: RetentionDepartment[];
+  scopeEmpty?: boolean;
 }
 
 export interface RetentionModelConfig {
   version: string;
   name: string;
   description: string;
+  retentionGestorEnabled?: boolean;
   thresholds: {
     lowMax: number;
     moderateMin: number;

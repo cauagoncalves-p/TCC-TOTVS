@@ -5,30 +5,31 @@ const authMiddleware = require('../middlewares/authMiddleware');
 const requireRole = require('../middlewares/roleMiddleware');
 const retentionController = require('../controllers/retentionController');
 
-// Todas as rotas de acompanhamento individual são RESTRITAS EXCLUSIVAMENTE ao perfil 'rh'
-// Perfis 'gestor' e 'colaborador' recebem 403 Forbidden automaticamente.
+// Middleware de verificação da feature flag para gestores
+function checkRetentionGestorEnabled(req, res, next) {
+  if (req.user?.role === 'gestor') {
+    const isEnabled = process.env.RETENTION_GESTOR_ENABLED !== 'false';
+    if (!isEnabled) {
+      return res.status(403).json({ error: 'Acesso ao acompanhamento individual desabilitado para gestores.' });
+    }
+  }
+  next();
+}
+
 router.use(authMiddleware);
-router.use(requireRole(['rh']));
+router.use(checkRetentionGestorEnabled);
 
-// Lista paginada de colaboradores e seus índices
-router.get('/employees', retentionController.getEmployees);
+// Leitura do acompanhamento individual: liberada para RH e Gestor (com escopo estrito)
+router.get('/employees', requireRole(['rh', 'gestor']), retentionController.getEmployees);
+router.get('/employees/:id', requireRole(['rh', 'gestor']), retentionController.getEmployeeById);
+router.get('/summary', requireRole(['rh', 'gestor']), retentionController.getSummary);
+router.get('/config', requireRole(['rh', 'gestor']), retentionController.getConfig);
 
-// Detalhes completos de um colaborador específico (com registro de auditoria)
-router.get('/employees/:id', retentionController.getEmployeeById);
+// Operações de escrita e recálculo: RESTRITAS ao RH (Gestor e Colaborador recebem 403)
+router.post('/employees/:id/follow-ups', requireRole(['rh']), retentionController.addFollowUp);
+router.post('/recalculate', requireRole(['rh']), retentionController.recalculate);
 
-// Registro de ações de acompanhamento (apoio, sem dados de saúde)
-router.post('/employees/:id/follow-ups', retentionController.addFollowUp);
-
-// Recálculo do índice de atenção
-router.post('/recalculate', retentionController.recalculate);
-
-// Contagem resumida por nível de atenção
-router.get('/summary', retentionController.getSummary);
-
-// Parâmetros, limites e regras do cálculo (transparência e explicabilidade)
-router.get('/config', retentionController.getConfig);
-
-// Comparação com o gabarito SeedExpectedAttention
-router.get('/gabarito-check', retentionController.getGabaritoComparison);
+// Gabarito de testes (restrito ao RH)
+router.get('/gabarito-check', requireRole(['rh']), retentionController.getGabaritoComparison);
 
 module.exports = router;
