@@ -8,7 +8,6 @@ import {
   ShieldCheck,
   BookOpen,
   HelpCircle,
-  Sparkles,
   Users,
   LifeBuoy,
   X
@@ -16,6 +15,7 @@ import {
 import { authService } from '../../services/authService';
 import { UserRole } from '../../types/auth';
 import { notificationStore } from '../../features/compliance/notifications';
+import { TotvsLogoIcon } from '../../components/ui/TotvsLogoIcon';
 import { cn } from '../../lib/utils';
 
 interface NavItem {
@@ -163,8 +163,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isMobileOpen = false, onCloseM
         style={{ height: 'var(--topbar-height)', borderBottom: '1px solid var(--border-nav)', backgroundColor: 'var(--bg-nav)' }}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-purple-600 flex items-center justify-center text-white shadow-xs shrink-0">
-            <Sparkles className="w-5 h-5 text-white" aria-hidden="true" />
+          <div className="w-9 h-9 rounded-xl bg-white text-[#09132F] border border-slate-200/80 dark:bg-[#28292A] dark:text-[#F2F4FA] dark:border-white/10 flex items-center justify-center shadow-xs shrink-0 transition-colors">
+            <TotvsLogoIcon className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <span className="text-sm font-bold tracking-tight block truncate" style={{ color: 'var(--text-nav)' }}>TOTVS RH</span>

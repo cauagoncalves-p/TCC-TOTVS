@@ -98,9 +98,14 @@ async function getCachedActiveChunks(audienceList) {
  * @param {string} audienceScope
  * @param {Object} options { topK, minScore }
  */
-async function searchChunks(query, audienceScope = 'rh', { topK = 5, minScore = 2.0 } = {}) {
+async function searchChunks(query, audienceScope = 'rh', { topK = 5, minScore = 2.0, documentId = null } = {}) {
   const audienceList = resolveAudienceList(audienceScope);
-  const activeChunks = await getCachedActiveChunks(audienceList);
+  let activeChunks = await getCachedActiveChunks(audienceList);
+
+  if (documentId) {
+    const targetDocId = Number(documentId);
+    activeChunks = (activeChunks || []).filter(c => Number(c.documentId) === targetDocId);
+  }
 
   if (!activeChunks || activeChunks.length === 0) {
     return [];
@@ -108,6 +113,9 @@ async function searchChunks(query, audienceScope = 'rh', { topK = 5, minScore = 
 
   const queryTokens = tokenize(query);
   if (queryTokens.length === 0) {
+    if (documentId) {
+      return activeChunks.slice(0, topK).map(c => ({ ...c, score: 1.0 }));
+    }
     return [];
   }
 
@@ -184,19 +192,29 @@ async function searchChunks(query, audienceScope = 'rh', { topK = 5, minScore = 
   // Ordena por score decrescente
   scoredChunks.sort((a, b) => b.score - a.score);
 
+  // Quando o usuário testa uma pergunta específica sobre um único documento (ex: "o que essa política fala?"),
+  // se nenhum trecho atingir minScore por palavras-chave, retorna os primeiros trechos do próprio documento.
+  if (scoredChunks.length === 0 && documentId) {
+    return activeChunks.slice(0, topK).map(c => ({ ...c, score: 1.0 }));
+  }
+
   return scoredChunks.slice(0, topK);
 }
 
 /**
  * Responde a uma pergunta usando o Gemini e os trechos recuperados
- * @param {Object} params { question, audienceScope, history }
+ * @param {Object} params { question, audienceScope, history, documentId }
  */
-async function answerQuestion({ question, audienceScope = 'rh', history = [] }) {
+async function answerQuestion({ question, audienceScope = 'rh', history = [], documentId = null }) {
   if (!question || !question.trim()) {
     throw new Error('A pergunta é obrigatória.');
   }
 
-  const topChunks = await searchChunks(question, audienceScope, { topK: 5, minScore: 2.0 });
+  const topChunks = await searchChunks(question, audienceScope, {
+    topK: 5,
+    minScore: 2.0,
+    documentId
+  });
 
   // Se nenhum trecho atingir a nota mínima
   if (topChunks.length === 0) {

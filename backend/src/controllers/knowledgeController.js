@@ -354,14 +354,15 @@ exports.reindexDocument = async (req, res) => {
  */
 exports.testQuestion = async (req, res) => {
   try {
-    const { question, audienceScope = 'rh' } = req.body;
+    const { question, audienceScope = 'rh', documentId = null } = req.body;
     if (!question || !question.trim()) {
       return res.status(400).json({ error: 'A pergunta (question) é obrigatória.' });
     }
 
     const result = await knowledgeRetrievalService.answerQuestion({
       question: question.trim(),
-      audienceScope
+      audienceScope,
+      documentId: documentId ? Number(documentId) : null
     });
 
     res.json(result);

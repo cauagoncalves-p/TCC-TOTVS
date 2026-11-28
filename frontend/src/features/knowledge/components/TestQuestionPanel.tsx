@@ -1,5 +1,5 @@
 // frontend/src/features/knowledge/components/TestQuestionPanel.tsx
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   X,
   HelpCircle,
@@ -24,7 +24,7 @@ interface TestQuestionPanelProps {
   initialDocument?: KnowledgeDocument | null;
 }
 
-type ScopeOption = 'rh' | 'colaborador' | 'todos';
+type ScopeOption = 'documento' | 'rh' | 'colaborador' | 'todos';
 
 interface HistoryEntry {
   id: number;
@@ -39,7 +39,7 @@ export const TestQuestionPanel: React.FC<TestQuestionPanelProps> = ({
   initialDocument
 }) => {
   const [question, setQuestion] = useState('');
-  const [scope, setScope] = useState<ScopeOption>('rh');
+  const [scope, setScope] = useState<ScopeOption>(initialDocument ? 'documento' : 'rh');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<TestQuestionResponse | null>(null);
@@ -48,6 +48,16 @@ export const TestQuestionPanel: React.FC<TestQuestionPanelProps> = ({
   const [showHistory, setShowHistory] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const historyCounter = useRef(0);
+
+  // Sempre que abrir com uma política selecionada, restringe o escopo padrão a ela
+  useEffect(() => {
+    if (isOpen) {
+      setScope(initialDocument ? 'documento' : 'rh');
+      setResult(null);
+      setError(null);
+      setExpandedChunks(new Set());
+    }
+  }, [isOpen, initialDocument?.id]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -59,7 +69,12 @@ export const TestQuestionPanel: React.FC<TestQuestionPanelProps> = ({
     setExpandedChunks(new Set());
 
     try {
-      const res = await knowledgeApi.testQuestion({ question: question.trim(), audienceScope: scope });
+      const useDocScope = scope === 'documento' && initialDocument?.id;
+      const res = await knowledgeApi.testQuestion({
+        question: question.trim(),
+        audienceScope: useDocScope ? 'rh' : (scope === 'documento' ? 'rh' : scope),
+        documentId: useDocScope ? initialDocument.id : undefined
+      });
       setResult(res);
       historyCounter.current += 1;
       setHistory((prev) =>
@@ -211,6 +226,9 @@ export const TestQuestionPanel: React.FC<TestQuestionPanelProps> = ({
                 onChange={(e) => setScope(e.target.value as ScopeOption)}
                 className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
+                {initialDocument && (
+                  <option value="documento">Somente esta política ({initialDocument.title})</option>
+                )}
                 <option value="rh">Somente RH (documentos restritos)</option>
                 <option value="colaborador">Colaborador (documentos públicos)</option>
                 <option value="todos">Todos os documentos</option>

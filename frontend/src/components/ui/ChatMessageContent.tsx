@@ -26,22 +26,38 @@ export const ChatMessageContent: React.FC<ChatMessageContentProps> = ({
 
   // Efeito de streaming palavra por palavra para mensagens de IA
   useEffect(() => {
+    const safeContent = content || '';
+
+    if (!safeContent.trim()) {
+      setDisplayedContent(safeContent);
+      setIsStreaming(false);
+      return;
+    }
+
     if (!animate || !isModel) {
-      setDisplayedContent(content);
+      setDisplayedContent(safeContent);
       setIsStreaming(false);
       return;
     }
 
     // Divide em tokens preservando espaços e quebras de linha
-    const tokens = content.match(/\S+|\s+/g) || [content];
-    let currentIndex = 0;
+    const tokens = safeContent.match(/\S+|\s+/g) || [safeContent];
+    let currentIndex = 1;
     setIsStreaming(true);
+    setDisplayedContent(tokens[0]);
+
+    if (tokens.length <= 1) {
+      setDisplayedContent(safeContent);
+      setIsStreaming(false);
+      if (onStreamFinish) onStreamFinish();
+      if (onStreamTick) onStreamTick();
+      return;
+    }
 
     const step = () => {
-      // Avança 1 a 2 tokens por tick para um fluxo natural (~20ms)
       currentIndex += 1;
       if (currentIndex >= tokens.length) {
-        setDisplayedContent(content);
+        setDisplayedContent(safeContent);
         setIsStreaming(false);
         if (onStreamFinish) onStreamFinish();
         if (onStreamTick) onStreamTick();
@@ -54,12 +70,12 @@ export const ChatMessageContent: React.FC<ChatMessageContentProps> = ({
       // Varia ligeiramente o tempo para pontuações para parecer digitação humana
       const lastToken = tokens[currentIndex - 1] || '';
       const isPunctuation = /[.,!?;:\n]/.test(lastToken);
-      const delay = isPunctuation ? 35 : 18;
+      const delay = isPunctuation ? 30 : 16;
 
       streamTimerRef.current = setTimeout(step, delay);
     };
 
-    streamTimerRef.current = setTimeout(step, 20);
+    streamTimerRef.current = setTimeout(step, 18);
 
     return () => {
       if (streamTimerRef.current) clearTimeout(streamTimerRef.current);
@@ -119,8 +135,10 @@ export const ChatMessageContent: React.FC<ChatMessageContentProps> = ({
                 {children}
               </blockquote>
             ),
-            code: ({ inline, className, children, ...props }: any) => {
-              if (inline) {
+            code: ({ className, children, ...props }: any) => {
+              const codeText = String(children || '');
+              const isBlock = Boolean(className) || codeText.includes('\n');
+              if (!isBlock) {
                 return (
                   <code className="px-1.5 py-0.5 rounded bg-muted/80 text-primary font-mono text-[11px] sm:text-xs font-semibold border border-border/40" {...props}>
                     {children}
@@ -129,7 +147,7 @@ export const ChatMessageContent: React.FC<ChatMessageContentProps> = ({
               }
               return (
                 <pre className="p-3 my-2.5 rounded-lg bg-slate-900 text-slate-100 font-mono text-xs overflow-x-auto shadow-xs border border-slate-800">
-                  <code {...props}>{children}</code>
+                  <code className={className} {...props}>{children}</code>
                 </pre>
               );
             },

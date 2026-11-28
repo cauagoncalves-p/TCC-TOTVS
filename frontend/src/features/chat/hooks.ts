@@ -25,19 +25,25 @@ export const useChat = () => {
     retry: 1,
   });
 
-  // Atualiza mensagens locais quando o histórico do servidor é carregado
+  // Atualiza mensagens locais apenas na carga inicial da sessão (ex: reload da página)
+  // para não interromper o efeito de streaming nem remover as fontes citadas da resposta recém-chegada.
   useEffect(() => {
-    if (sessionData?.messages) {
-      const formatted = sessionData.messages.map((m: any, index: number) => ({
-        id: m.Id || m.id || `hist-${index}`,
-        role: (m.Role?.toLowerCase() || m.role?.toLowerCase() || 'model') as 'user' | 'model',
-        content: m.Content || m.content || '',
-        toolUsed: m.ToolUsed || m.toolUsed || null,
-        createdAt: m.CreatedAt || m.createdAt || undefined,
-      }));
+    if (sessionData?.messages && localMessages.length === 0) {
+      const formatted = sessionData.messages
+        .filter((m: any) => {
+          const text = m.Content ?? m.content ?? '';
+          return String(text).trim().length > 0;
+        })
+        .map((m: any, index: number) => ({
+          id: m.Id || m.id || `hist-${index}`,
+          role: (m.Role?.toLowerCase() || m.role?.toLowerCase() || 'model') as 'user' | 'model',
+          content: m.Content || m.content || '',
+          toolUsed: m.ToolUsed || m.toolUsed || null,
+          createdAt: m.CreatedAt || m.createdAt || undefined,
+        }));
       setLocalMessages(formatted);
     }
-  }, [sessionData]);
+  }, [sessionData, localMessages.length]);
 
   // Se a sessão expirou ou não pertence mais ao usuário (404), limpa e inicia nova
   useEffect(() => {
@@ -74,20 +80,20 @@ export const useChat = () => {
       }
 
       // Adiciona a resposta do assistente
+      const safeReply =
+        data.reply && data.reply.trim().length > 0
+          ? data.reply
+          : 'Desculpe, não consegui formular uma resposta completa neste momento. Por favor, tente novamente.';
+
       const botMsg: ChatMessageItem = {
         id: `bot-${Date.now()}`,
         role: 'model',
-        content: data.reply,
+        content: safeReply,
         toolUsed: data.toolUsed,
         sources: data.sources || [],
         createdAt: new Date().toISOString(),
       };
       setLocalMessages((prev) => [...prev, botMsg]);
-
-      // Atualiza cache de mensagens no TanStack Query
-      if (data.sessionId) {
-        queryClient.invalidateQueries({ queryKey: ['chatMessages', data.sessionId] });
-      }
     },
     onError: (err: any) => {
       const status = err?.response?.status;

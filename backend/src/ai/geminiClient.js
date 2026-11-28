@@ -122,11 +122,13 @@ async function generateReply(history, userMessage, toolHandlers, maxCalls = 3, d
     tools
   });
 
-  // Formata o histórico anterior para a API do Gemini
-  const chatHistory = (history || []).map(m => ({
-    role: m.Role === 'model' ? 'model' : 'user',
-    parts: [{ text: m.Content }]
-  }));
+  // Formata o histórico anterior para a API do Gemini, ignorando mensagens vazias
+  const chatHistory = (history || [])
+    .filter(m => m.Content && String(m.Content).trim().length > 0)
+    .map(m => ({
+      role: m.Role === 'model' ? 'model' : 'user',
+      parts: [{ text: String(m.Content) }]
+    }));
 
   const chat = model.startChat({ history: chatHistory });
   let response = await chat.sendMessage(userMessage);
@@ -140,36 +142,73 @@ async function generateReply(history, userMessage, toolHandlers, maxCalls = 3, d
       break;
     }
 
-    const call = calls[0];
-    toolsCalled.push(call.name);
+    const functionResponses = [];
+    for (const call of calls) {
+      toolsCalled.push(call.name);
 
-    const handler = toolHandlers[call.name];
-    if (!handler) {
-      throw new Error(`Handler para a ferramenta ${call.name} não encontrado.`);
-    }
+      const handler = toolHandlers[call.name];
+      if (!handler) {
+        throw new Error(`Handler para a ferramenta ${call.name} não encontrado.`);
+      }
 
-    let fnResult;
-    try {
-      fnResult = await handler(call.args || {});
-    } catch (err) {
-      fnResult = { error: err.message };
-    }
+      let fnResult;
+      try {
+        fnResult = await handler(call.args || {});
+      } catch (err) {
+        fnResult = { error: err.message };
+      }
 
-    // Devolve o resultado da ferramenta para o Gemini continuar a resposta
-    response = await chat.sendMessage([
-      {
+      functionResponses.push({
         functionResponse: {
           name: call.name,
           response: fnResult !== undefined && fnResult !== null ? fnResult : { status: 'sem dados' }
         }
-      }
-    ]);
+      });
+    }
 
+    // Devolve o resultado de todas as ferramentas chamadas para o Gemini continuar a resposta
+    response = await chat.sendMessage(functionResponses);
     remainingCalls--;
   }
 
-  const reply = response.response.text();
-  const toolUsed = toolsCalled.length > 0 ? toolsCalled.join(', ') : null;
+  let reply = '';
+  try {
+    reply = response.response.text() || '';
+  } catch (err) {
+    console.warn('[AI] Erro ao extrair texto da resposta do Gemini:', err.message);
+  }
+
+  // Se o modelo atingiu o limite de chamadas com functionCalls pendentes ou retornou texto vazio,
+  // solicita uma resposta textual final usando os dados já coletados
+  if (!reply.trim()) {
+    const pendingCalls = response.response.functionCalls();
+    console.warn('[AI] Resposta vazia do Gemini.', {
+      toolsCalled,
+      pendingCalls: pendingCalls ? pendingCalls.map(c => c.name) : [],
+      finishReason: response.response.candidates?.[0]?.finishReason
+    });
+
+    if (pendingCalls && pendingCalls.length > 0) {
+      try {
+        const fallbackResponses = pendingCalls.map(call => ({
+          functionResponse: {
+            name: call.name,
+            response: { info: 'Limite de consultas atingido; responda ao colaborador com os dados já obtidos.' }
+          }
+        }));
+        const finalResp = await chat.sendMessage(fallbackResponses);
+        reply = finalResp.response.text() || '';
+      } catch (err) {
+        console.warn('[AI] Falha ao obter resposta final após limite de tools:', err.message);
+      }
+    }
+  }
+
+  if (!reply.trim()) {
+    reply = 'Desculpe, não consegui formular uma resposta completa neste momento. Por favor, tente perguntar novamente ou consulte o RH.';
+  }
+
+  const toolUsed = toolsCalled.length > 0 ? [...new Set(toolsCalled)].join(', ') : null;
 
   return { reply, toolUsed };
 }

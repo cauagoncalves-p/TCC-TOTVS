@@ -148,30 +148,34 @@ async function processUpload({ fileBuffer, fileName, userId, documentType }) {
   // 2. Extração de texto para verificação de evidência e fallback
   const documentText = await extractTextFromPdf(fileBuffer);
 
-  // 3. Classificação do documento
+  // 3. Classificação e extração estruturada (em chamada única quando o tipo não foi informado)
   let detectedType = documentType;
   let typeSource = 'analista';
   let classificationReason = 'Informado pelo analista de RH';
+  let rawExtracted;
+  let extractionMethod;
 
   if (!detectedType) {
-    const classified = await documentExtractor.classifyDocument({ fileBuffer, documentText });
-    detectedType = classified.documentType;
+    const combined = await documentExtractor.classifyAndExtractDocument({ fileBuffer, documentText });
+    detectedType = combined.documentType;
     typeSource = 'ia';
-    classificationReason = classified.reason;
+    classificationReason = combined.reason;
+    rawExtracted = combined.extractedData;
+    extractionMethod = combined.extractionMethod;
   } else {
     // Valida se o tipo informado existe no registro
     const valid = documentTypes.getTypeById(detectedType);
     if (!valid) {
       detectedType = 'outro';
     }
+    const extracted = await documentExtractor.extractDocumentData({
+      fileBuffer,
+      documentText,
+      documentType: detectedType
+    });
+    rawExtracted = extracted.extractedData;
+    extractionMethod = extracted.extractionMethod;
   }
-
-  // 4. Extração estruturada conforme schema do tipo
-  const { extractedData: rawExtracted, extractionMethod } = await documentExtractor.extractDocumentData({
-    fileBuffer,
-    documentText,
-    documentType: detectedType
-  });
 
   // 5. Normalização dos dados extraídos
   const normalizedData = onboardingNormalizer.normalizeExtractedData(detectedType, rawExtracted);
@@ -283,27 +287,31 @@ async function addDocumentToCase({ caseId, fileBuffer, fileName, userId, documen
   const { pageCount } = await inspectPdf(fileBuffer);
   const documentText = await extractTextFromPdf(fileBuffer);
 
-  // 2. Classificação
+  // 2. Classificação e extração estruturada (chamada única quando o tipo não foi informado)
   let detectedType = documentType;
   let typeSource = 'analista';
   let classificationReason = 'Informado pelo analista de RH';
+  let rawExtracted;
+  let extractionMethod;
 
   if (!detectedType) {
-    const classified = await documentExtractor.classifyDocument({ fileBuffer, documentText });
-    detectedType = classified.documentType;
+    const combined = await documentExtractor.classifyAndExtractDocument({ fileBuffer, documentText });
+    detectedType = combined.documentType;
     typeSource = 'ia';
-    classificationReason = classified.reason;
+    classificationReason = combined.reason;
+    rawExtracted = combined.extractedData;
+    extractionMethod = combined.extractionMethod;
   } else {
     const valid = documentTypes.getTypeById(detectedType);
     if (!valid) detectedType = 'outro';
+    const extracted = await documentExtractor.extractDocumentData({
+      fileBuffer,
+      documentText,
+      documentType: detectedType
+    });
+    rawExtracted = extracted.extractedData;
+    extractionMethod = extracted.extractionMethod;
   }
-
-  // 3. Extração e Normalização
-  const { extractedData: rawExtracted, extractionMethod } = await documentExtractor.extractDocumentData({
-    fileBuffer,
-    documentText,
-    documentType: detectedType
-  });
 
   const normalizedData = onboardingNormalizer.normalizeExtractedData(detectedType, rawExtracted);
 

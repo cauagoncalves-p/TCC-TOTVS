@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Sparkles, Lock, ArrowRight, ShieldCheck, Accessibility } from 'lucide-react';
+import { Lock, ArrowRight, ShieldCheck, Accessibility } from 'lucide-react';
 import { authService } from '../../services/authService';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Card } from '../../components/ui/Card';
+import { TotvsLogoIcon } from '../../components/ui/TotvsLogoIcon';
 import { AccessibilityPanel } from '../../features/accessibility/components/AccessibilityPanel';
 
 export const LoginPage: React.FC = () => {
@@ -68,8 +69,8 @@ export const LoginPage: React.FC = () => {
       <div className="w-full max-w-md">
         {/* Header Branding */}
         <div className="text-center mb-6 sm:mb-8">
-          <div className="inline-flex items-center justify-center w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-accent-primary to-purple-500 text-white shadow-lg shadow-accent-primary/30 mb-3">
-            <Sparkles className="w-6 h-6 sm:w-8 sm:h-8 text-white" />
+          <div className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white text-[#09132F] border border-slate-200/80 dark:bg-[#28292A] dark:text-[#F2F4FA] dark:border-white/10 shadow-lg shadow-black/20 mb-3 transition-colors">
+            <TotvsLogoIcon className="w-8 h-8 sm:w-9 sm:h-9" />
           </div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-text-nav">TOTVS RH Inteligente</h1>
           <p className="text-xs text-text-nav-muted mt-1">

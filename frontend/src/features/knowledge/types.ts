@@ -133,6 +133,7 @@ export interface PatchDocumentPayload {
 export interface TestQuestionPayload {
   question: string;
   audienceScope?: 'rh' | 'colaborador' | 'todos';
+  documentId?: number | null;
 }
 
 export interface TestQuestionSource {
